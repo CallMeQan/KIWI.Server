@@ -34,11 +34,11 @@ dependencies {
     // Password hashing and JWT.
     implementation 'org.mindrot:jbcrypt:0.4'
     implementation 'io.jsonwebtoken:jjwt-api:0.12.5'
-    runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.5'
+    runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
     runtimeOnly 'io.jsonwebtoken:jjwt-gson:0.12.5'
 
     // Oracle JDBC. The driver is loaded once at boot.
-    runtimeOnly 'com.oracle.database.jdbc:ojdbc11:23.5.0.24.07'
+    runtimeOnly 'com.oracle.database.jdbc:ojdbc11:23.26.3.0.0'
 
     // Route Jetty/application logging into java.util.logging.
     runtimeOnly 'org.slf4j:slf4j-jdk14:2.0.17'
