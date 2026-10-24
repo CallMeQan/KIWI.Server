@@ -1,0 +1,58 @@
+plugins {
+    id 'java'
+    id 'application'
+}
+
+group = 'com.kiwi'
+version = '1.0-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+application {
+    mainClass = 'com.kiwi.server.Main'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // HTTP: Jetty 12 EE10 Servlet environment (Jakarta Servlet 6).
+    implementation 'org.eclipse.jetty.ee10:jetty-ee10-servlet:12.0.40'
+    implementation 'jakarta.servlet:jakarta.servlet-api:6.0.0'
+
+    // WebSocket: Jetty native API integrated with the EE10 servlet environment.
+    implementation 'org.eclipse.jetty.ee10.websocket:jetty-ee10-websocket-jetty-server:12.0.40'
+
+    // JSON. Gson 2.10.1 is the version fixed by MVP.md.
+    implementation 'com.google.code.gson:gson:2.10.1'
+
+    // Password hashing and JWT.
+    implementation 'org.mindrot:jbcrypt:0.4'
+    implementation 'io.jsonwebtoken:jjwt-api:0.12.5'
+    runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.5'
+    runtimeOnly 'io.jsonwebtoken:jjwt-gson:0.12.5'
+
+    // Oracle JDBC. The driver is loaded once at boot.
+    runtimeOnly 'com.oracle.database.jdbc:ojdbc11:23.5.0.24.07'
+
+    // Route Jetty/application logging into java.util.logging.
+    runtimeOnly 'org.slf4j:slf4j-jdk14:2.0.17'
+
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xlint:all,-serial']
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}

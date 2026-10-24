@@ -1,0 +1,30 @@
+package com.kiwi.server.view;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonDeserializer;
+import com.google.gson.JsonPrimitive;
+import com.google.gson.JsonSerializer;
+
+import java.time.Instant;
+
+/**
+ * Shared Gson instance.
+ *
+ * Nulls are serialized so every response contains "message" and "data" keys,
+ * as required by the API envelope. Instants are ISO-8601 UTC strings.
+ */
+public final class JsonUtil {
+    public static final Gson GSON = new GsonBuilder()
+            .serializeNulls()
+            .registerTypeAdapter(Instant.class,
+                    (JsonSerializer<Instant>) (value, type, context) ->
+                            new JsonPrimitive(value.toString()))
+            .registerTypeAdapter(Instant.class,
+                    (JsonDeserializer<Instant>) (json, type, context) ->
+                            Instant.parse(json.getAsString()))
+            .create();
+
+    private JsonUtil() {
+    }
+}
