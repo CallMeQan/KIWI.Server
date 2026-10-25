@@ -7,11 +7,13 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
 
 public final class AppConfig {
     public static final int DEFAULT_PORT = 8080;
-    public static final String DEFAULT_DB_URL = "jdbc:oracle:thin:@localhost:1521/XEPDB1";
-    public static final String DEFAULT_DB_USER = "kiwi";
+    public static final String DEFAULT_DB_URL = "jdbc:postgresql://localhost:5432/mydb";
+    public static final String DEFAULT_DB_USER = "postgres";
     public static final Path DEFAULT_UPLOAD_DIR = Path.of("./uploads");
     public static final long DEFAULT_TOKEN_TTL_MIN = 1440L;
     public static final int MIN_JWT_SECRET_BYTES = 32;
@@ -37,20 +39,33 @@ public final class AppConfig {
     }
 
     /**
-     * Separated from {@link System#getenv()} so the mapping can be tested.
+     * Loads configuration from the local .env file.
      */
     public static AppConfig fromEnv() {
         Dotenv env = Dotenv.load();
+        return fromLookup(env::get);
+    }
+
+    /**
+     * Builds configuration from explicit values. This keeps tests independent
+     * of whatever happens to be in the developer's .env file.
+     */
+    public static AppConfig from(Map<String, String> values) {
+        Objects.requireNonNull(values, "values");
+        return fromLookup(values::get);
+    }
+
+    private static AppConfig fromLookup(Function<String, String> lookup) {
         List<String> errors = new ArrayList<>();
 
-        int port = parseInt(env.get("KIWI_PORT"), DEFAULT_PORT, "KIWI_PORT", errors);
-        String dbUrl = valueOrDefault(env.get("KIWI_DB_URL"), DEFAULT_DB_URL);
-        String dbUser = valueOrDefault(env.get("KIWI_DB_USER"), DEFAULT_DB_USER);
-        String dbPassword = required(env, "KIWI_DB_PASSWORD", errors);
-        String jwtSecret = required(env, "KIWI_JWT_SECRET", errors);
-        long tokenTtl = parseLong(env.get("KIWI_TOKEN_TTL_MIN"),
+        int port = parseInt(lookup.apply("KIWI_PORT"), DEFAULT_PORT, "KIWI_PORT", errors);
+        String dbUrl = valueOrDefault(lookup.apply("KIWI_DB_URL"), DEFAULT_DB_URL);
+        String dbUser = valueOrDefault(lookup.apply("KIWI_DB_USER"), DEFAULT_DB_USER);
+        String dbPassword = required(lookup, "KIWI_DB_PASSWORD", errors);
+        String jwtSecret = required(lookup, "KIWI_JWT_SECRET", errors);
+        long tokenTtl = parseLong(lookup.apply("KIWI_TOKEN_TTL_MIN"),
                 DEFAULT_TOKEN_TTL_MIN, "KIWI_TOKEN_TTL_MIN", errors);
-        Path uploadDir = Path.of(valueOrDefault(env.get("KIWI_UPLOAD_DIR"),
+        Path uploadDir = Path.of(valueOrDefault(lookup.apply("KIWI_UPLOAD_DIR"),
                 DEFAULT_UPLOAD_DIR.toString()));
 
         if (jwtSecret != null
@@ -99,8 +114,9 @@ public final class AppConfig {
         }
     }
 
-    private static String required(Dotenv env, String name, List<String> errors) {
-        String value = env.get(name);
+    private static String required(Function<String, String> lookup, String name,
+                                   List<String> errors) {
+        String value = lookup.apply(name);
         if (value == null || value.isBlank()) {
             errors.add(name + " is required");
             return null;

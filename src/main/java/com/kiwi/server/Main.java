@@ -2,7 +2,9 @@ package com.kiwi.server;
 
 import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
+import com.kiwi.server.http.AuthServlet;
 import com.kiwi.server.http.HealthServlet;
+import com.kiwi.server.http.KeyBundleServlet;
 import com.kiwi.server.http.NotFoundServlet;
 import org.eclipse.jetty.ee10.servlet.ServletContextHandler;
 import org.eclipse.jetty.ee10.servlet.ServletHolder;
@@ -38,8 +40,13 @@ public final class Main {
 
         this.server = new Server(config.getPort());
 
+        // NOTE: To create new route, create new file in package http and inherit BaseServlet.java
         ServletContextHandler context = new ServletContextHandler("/");
         context.addServlet(new ServletHolder(new HealthServlet()), "/api/health");
+
+        // Key bundle: PUT /api/keys/bundle, GET /api/keys/{accountId}
+        context.addServlet(new ServletHolder(new KeyBundleServlet(database)), "/api/keys/*");
+        context.addServlet(new ServletHolder(new AuthServlet()), "/api/auth/*");
         context.addServlet(new ServletHolder(new NotFoundServlet()), "/*");
 
         server.setHandler(context);

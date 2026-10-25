@@ -1,0 +1,162 @@
+package com.kiwi.server.auth;
+
+import com.kiwi.server.config.Database;
+import com.kiwi.server.dao.AuthSessionDao;
+import com.kiwi.server.dao.ProfileDao;
+import com.kiwi.server.dao.UserDao;
+import com.kiwi.server.exception.UnauthorizedException;
+import com.kiwi.server.model.AuthSession;
+import com.kiwi.server.model.Profile;
+import com.kiwi.server.model.User;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Objects;
+import java.util.UUID;
+
+public final class AuthServiceImpl implements AuthService {
+    private static final String INVALID_CREDENTIALS = "Invalid username or password";
+    private static final String AUTHENTICATION_REQUIRED = "Authentication required";
+    private static final String DUMMY_PASSWORD = "dummy-password-for-timing";
+
+    private final Database database;
+    private final UserDao userDao;
+    private final ProfileDao profileDao;
+    private final AuthSessionDao sessionDao;
+    private final PasswordHasher passwordHasher;
+    private final TokenService tokenService;
+    private final long tokenTtlMinutes;
+    private final Clock clock;
+    private final String dummyHash;
+
+    public AuthServiceImpl(Database database, UserDao userDao, ProfileDao profileDao,
+                           AuthSessionDao sessionDao, PasswordHasher passwordHasher,
+                           TokenService tokenService, long tokenTtlMinutes) {
+        this(database, userDao, profileDao, sessionDao, passwordHasher, tokenService,
+                tokenTtlMinutes, Clock.systemUTC());
+    }
+
+    AuthServiceImpl(Database database, UserDao userDao, ProfileDao profileDao,
+                    AuthSessionDao sessionDao, PasswordHasher passwordHasher,
+                    TokenService tokenService, long tokenTtlMinutes, Clock clock) {
+        this.database = Objects.requireNonNull(database, "database");
+        this.userDao = Objects.requireNonNull(userDao, "userDao");
+        this.profileDao = Objects.requireNonNull(profileDao, "profileDao");
+        this.sessionDao = Objects.requireNonNull(sessionDao, "sessionDao");
+        this.passwordHasher = Objects.requireNonNull(passwordHasher, "passwordHasher");
+        this.tokenService = Objects.requireNonNull(tokenService, "tokenService");
+        if (tokenTtlMinutes <= 0) {
+            throw new IllegalArgumentException("Token TTL must be positive");
+        }
+        this.tokenTtlMinutes = tokenTtlMinutes;
+        this.clock = Objects.requireNonNull(clock, "clock");
+        this.dummyHash = passwordHasher.hash(DUMMY_PASSWORD);
+    }
+
+    @Override
+    public UserAccount register(String username, String password) {
+        String normalizedUsername = AuthValidator.requireValidUsername(username);
+        AuthValidator.requireValidPassword(password);
+        String passwordHash = passwordHasher.hash(password);
+
+        return database.inTransaction(connection -> {
+            User user = userDao.insert(new User(normalizedUsername, passwordHash));
+            profileDao.insertEmpty(user.getId());
+            Profile profile = profileDao.findByUserId(user.getId())
+                    .orElseThrow(() -> new IllegalStateException(
+                            "Profile row missing after registration"));
+            return new UserAccount(user, profile);
+        });
+    }
+
+    @Override
+    public LoginResult login(String username, String password) {
+        if (password == null || AuthValidator.exceedsBcryptLimit(password)) {
+            throw invalidCredentials();
+        }
+
+        String normalizedUsername = AuthValidator.normalizeLoginUsername(username);
+        User user = userDao.findByUsername(normalizedUsername).orElse(null);
+        if (user == null || user.isDeleted()) {
+            verifyDummyPassword(password);
+            throw invalidCredentials();
+        }
+        if (!passwordHasher.verify(password, user.getPasswordHash())) {
+            throw invalidCredentials();
+        }
+
+        Instant issuedAt = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+        Instant expiresAt = issuedAt.plus(tokenTtlMinutes, ChronoUnit.MINUTES);
+        UUID sessionId = UUID.randomUUID();
+
+        User locked = database.inTransaction(connection -> {
+            User current = userDao.lockById(user.getId())
+                    .orElseThrow(AuthServiceImpl::invalidCredentials);
+            if (current.isDeleted()) {
+                throw invalidCredentials();
+            }
+            sessionDao.revokeAllActive(current.getId(), issuedAt);
+            sessionDao.insert(new AuthSession(sessionId, current.getId(),
+                    issuedAt, expiresAt));
+            return current;
+        });
+
+        String token;
+        try {
+            token = tokenService.issue(locked.getId(), locked.getUsername(), sessionId,
+                    issuedAt, expiresAt);
+        } catch (RuntimeException e) {
+            try {
+                sessionDao.revoke(sessionId, locked.getId(), clock.instant());
+            } catch (RuntimeException revokeFailure) {
+                e.addSuppressed(revokeFailure);
+            }
+            throw e;
+        }
+
+        return new LoginResult(locked, token, issuedAt, expiresAt, sessionId);
+    }
+
+    @Override
+    public AuthenticatedUser authenticate(String token) {
+        ParsedToken parsed = tokenService.parse(token);
+        sessionDao.findActive(parsed.getSessionId(), parsed.getUserId())
+                .orElseThrow(AuthServiceImpl::authenticationRequired);
+        User user = userDao.findById(parsed.getUserId())
+                .filter(candidate -> !candidate.isDeleted())
+                .orElseThrow(AuthServiceImpl::authenticationRequired);
+        return new AuthenticatedUser(user.getId(), user.getUsername(),
+                parsed.getSessionId());
+    }
+
+    @Override
+    public UserAccount getAccount(long userId) {
+        User user = userDao.findById(userId)
+                .filter(candidate -> !candidate.isDeleted())
+                .orElseThrow(AuthServiceImpl::authenticationRequired);
+        Profile profile = profileDao.findByUserId(userId).orElse(null);
+        return new UserAccount(user, profile);
+    }
+
+    @Override
+    public void logout(long userId, UUID sessionId) {
+        if (sessionId != null) {
+            sessionDao.revoke(sessionId, userId, clock.instant());
+        }
+    }
+
+    private void verifyDummyPassword(String password) {
+        if (!AuthValidator.exceedsBcryptLimit(password)) {
+            passwordHasher.verify(password, dummyHash);
+        }
+    }
+
+    private static UnauthorizedException invalidCredentials() {
+        return new UnauthorizedException(INVALID_CREDENTIALS);
+    }
+
+    private static UnauthorizedException authenticationRequired() {
+        return new UnauthorizedException(AUTHENTICATION_REQUIRED);
+    }
+}

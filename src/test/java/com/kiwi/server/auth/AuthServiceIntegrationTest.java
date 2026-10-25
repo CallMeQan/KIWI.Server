@@ -1,0 +1,206 @@
+package com.kiwi.server.auth;
+
+import com.kiwi.server.config.AppConfig;
+import com.kiwi.server.config.Database;
+import com.kiwi.server.dao.AuthSessionDao;
+import com.kiwi.server.dao.AuthSessionDaoImpl;
+import com.kiwi.server.dao.ProfileDao;
+import com.kiwi.server.dao.ProfileDaoImpl;
+import com.kiwi.server.dao.UserDao;
+import com.kiwi.server.dao.UserDaoImpl;
+import com.kiwi.server.exception.ConflictException;
+import com.kiwi.server.exception.UnauthorizedException;
+import com.kiwi.server.exception.ValidationException;
+import com.kiwi.server.model.User;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Path;
+import java.sql.PreparedStatement;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+class AuthServiceIntegrationTest {
+    private static final String JWT_SECRET = "0123456789abcdef0123456789abcdef";
+    private static final String PASSWORD = "correct horse battery staple";
+
+    private Database database;
+    private UserDao userDao;
+    private ProfileDao profileDao;
+    private AuthSessionDao sessionDao;
+    private AuthService authService;
+    private long userId;
+
+    @BeforeEach
+    void setUp() {
+        String url = System.getenv("KIWI_TEST_DB_URL");
+        String user = System.getenv("KIWI_TEST_DB_USER");
+        String password = System.getenv("KIWI_TEST_DB_PASSWORD");
+
+        assumeTrue(url != null && !url.isBlank()
+                        && user != null && !user.isBlank()
+                        && password != null && !password.isBlank(),
+                "KIWI_TEST_DB_URL, KIWI_TEST_DB_USER, and "
+                        + "KIWI_TEST_DB_PASSWORD are not set");
+
+        AppConfig config = AppConfig.of(0, url, user, password, JWT_SECRET,
+                Path.of("."), 1440);
+        database = new Database(config);
+        userDao = new UserDaoImpl(database);
+        profileDao = new ProfileDaoImpl(database);
+        sessionDao = new AuthSessionDaoImpl(database);
+        authService = new AuthServiceImpl(database, userDao, profileDao, sessionDao,
+                new BCryptPasswordHasher(),
+                new JwtTokenService(JWT_SECRET, "kiwi-server"), 1440);
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (database == null || userId <= 0) {
+            return;
+        }
+        database.withConnection(connection -> {
+            try (PreparedStatement statement =
+                         connection.prepareStatement("DELETE FROM users WHERE id = ?")) {
+                statement.setLong(1, userId);
+                statement.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    @Test
+    void registerCreatesUserAndEmptyProfileWithoutToken() {
+        String username = uniqueUsername();
+
+        UserAccount account = authService.register("  " + username + "  ", PASSWORD);
+        userId = account.getUser().getId();
+
+        assertTrue(userId > 0);
+        assertEquals(username, account.getUser().getUsername());
+        assertNotNull(account.getUser().getCreatedAt());
+        assertFalse(account.getUser().isDeleted());
+        assertNotNull(account.getProfile());
+        assertEquals(userId, account.getProfile().getUserId());
+        assertNull(account.getProfile().getDisplayName());
+
+        User loaded = userDao.findById(userId).orElseThrow();
+        assertTrue(loaded.getPasswordHash().startsWith("$2a$12$"));
+        assertEquals(username, loaded.getUsername());
+
+        UserAccount fetched = authService.getAccount(userId);
+        assertEquals(username, fetched.getUser().getUsername());
+        assertNotNull(fetched.getProfile());
+    }
+
+    @Test
+    void duplicateUsernameIsRejected() {
+        String username = uniqueUsername();
+        UserAccount account = authService.register(username, PASSWORD);
+        userId = account.getUser().getId();
+
+        assertThrows(ConflictException.class,
+                () -> authService.register(username, "another password"));
+    }
+
+    @Test
+    void loginCreatesSessionAndNewLoginRevokesOldToken() {
+        String username = uniqueUsername();
+        userId = authService.register(username, PASSWORD).getUser().getId();
+
+        LoginResult first = authService.login(username, PASSWORD);
+        assertEquals(userId, first.getUser().getId());
+        assertEquals(username, first.getUser().getUsername());
+        assertNotNull(first.getToken());
+        assertNotNull(first.getSessionId());
+        assertTrue(first.getExpiresAt().isAfter(first.getIssuedAt()));
+        assertDoesNotThrow(() -> authService.authenticate(first.getToken()));
+
+        LoginResult second = authService.login(username, PASSWORD);
+
+        assertThrows(UnauthorizedException.class,
+                () -> authService.authenticate(first.getToken()));
+        assertDoesNotThrow(() -> authService.authenticate(second.getToken()));
+    }
+
+    @Test
+    void wrongPasswordAndUnknownUserReturnTheSameMessage() {
+        String username = uniqueUsername();
+        userId = authService.register(username, PASSWORD).getUser().getId();
+
+        UnauthorizedException wrongPassword = assertThrows(UnauthorizedException.class,
+                () -> authService.login(username, "wrong password"));
+        UnauthorizedException unknownUser = assertThrows(UnauthorizedException.class,
+                () -> authService.login(uniqueUsername(), PASSWORD));
+
+        assertEquals(wrongPassword.getMessage(), unknownUser.getMessage());
+    }
+
+    @Test
+    void logoutRevokesTheCurrentSession() {
+        String username = uniqueUsername();
+        userId = authService.register(username, PASSWORD).getUser().getId();
+        LoginResult login = authService.login(username, PASSWORD);
+
+        authService.logout(userId, login.getSessionId());
+
+        assertThrows(UnauthorizedException.class,
+                () -> authService.authenticate(login.getToken()));
+        assertTrue(sessionDao.findActive(login.getSessionId(), userId).isEmpty());
+    }
+
+    @Test
+    void tamperedTokenIsRejectedByAuthentication() {
+        String username = uniqueUsername();
+        userId = authService.register(username, PASSWORD).getUser().getId();
+        String token = authService.login(username, PASSWORD).getToken();
+
+        assertThrows(UnauthorizedException.class,
+                () -> authService.authenticate(token + "tampered"));
+    }
+
+    @Test
+    void deletedUserCannotLoginOrAuthenticate() {
+        String username = uniqueUsername();
+        userId = authService.register(username, PASSWORD).getUser().getId();
+        String token = authService.login(username, PASSWORD).getToken();
+
+        database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "UPDATE users SET deleted_at = now() WHERE id = ?")) {
+                statement.setLong(1, userId);
+                statement.executeUpdate();
+            }
+            return null;
+        });
+
+        assertThrows(UnauthorizedException.class,
+                () -> authService.login(username, PASSWORD));
+        assertThrows(UnauthorizedException.class,
+                () -> authService.authenticate(token));
+    }
+
+    @Test
+    void registrationRejectsPasswordOverBcryptLimit() {
+        String username = uniqueUsername();
+
+        assertThrows(ValidationException.class,
+                () -> authService.register(username, "a".repeat(73)));
+
+        assertFalse(userDao.existsByUsername(username));
+    }
+
+    private static String uniqueUsername() {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 24);
+        return "it_" + suffix;
+    }
+}
