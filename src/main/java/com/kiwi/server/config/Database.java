@@ -109,10 +109,10 @@ public final class Database {
 
     private static void loadDriver() {
         try {
-            Class.forName("oracle.jdbc.OracleDriver");
+//            Class.forName("oracle.jdbc.OracleDriver");
+            Class.forName("org.postgresql.Driver");
         } catch (ClassNotFoundException e) {
-            throw new IllegalStateException(
-                    "Oracle JDBC driver is not on the classpath (ojdbc11)", e);
+            throw new IllegalStateException("PostgreSQL JDBC driver is not on the classpath (ojdbc11)", e);
         }
     }
 }
