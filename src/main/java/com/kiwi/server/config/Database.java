@@ -17,8 +17,10 @@ import java.util.logging.Logger;
  * without changing DAO method signatures.
  *
  * No connection is opened at boot. This keeps the health endpoint available
- * while Oracle is down and makes configuration failures independent of DB
+ * while PostgreSQL is down and makes configuration failures independent of DB
  * availability.
+ *
+ * Note: Our Professor doesn't allow ORM, only SQL statement
  */
 public final class Database {
     private static final Logger logger = Logger.getLogger(Database.class.getName());
@@ -109,10 +111,9 @@ public final class Database {
 
     private static void loadDriver() {
         try {
-//            Class.forName("oracle.jdbc.OracleDriver");
             Class.forName("org.postgresql.Driver");
         } catch (ClassNotFoundException e) {
-            throw new IllegalStateException("PostgreSQL JDBC driver is not on the classpath (ojdbc11)", e);
+            throw new IllegalStateException("PostgreSQL JDBC driver is not on the classpath", e);
         }
     }
 }
