@@ -1,4 +1,4 @@
--- KIWI Server — Oracle Database Schema
+-- KIWI Server — PostgreSQL Database Schema
 -- Design principle: the server is a BLIND RELAY.
 --
 -- Every column that carries user content (message ciphertext,
@@ -10,199 +10,269 @@
 -- conversation_members — NOT via a global flag on the message
 -- row. This is what makes group chats work correctly when
 -- members come and go at different times.
+-- MVP scope: single active installation per user (no multi-device).
+-- The auth layer MUST revoke the previous session when a user
+-- logs in from a new installation.
+-- PostgreSQL 18
 -- ============================================================
 
 
 -- 0. CLEAN RE-INSTALL (dev only — uncomment for fresh setup)
--- DROP TABLE file_attachments    CASCADE CONSTRAINTS;
--- DROP TABLE messages            CASCADE CONSTRAINTS;
--- DROP TABLE conversation_members CASCADE CONSTRAINTS;
--- DROP TABLE conversations       CASCADE CONSTRAINTS;
--- DROP TABLE key_bundles         CASCADE CONSTRAINTS;
--- DROP TABLE profiles            CASCADE CONSTRAINTS;
--- DROP TABLE users               CASCADE CONSTRAINTS;
+-- DROP TABLE file_attachments     CASCADE;
+-- DROP TABLE messages             CASCADE;
+-- DROP TABLE conversation_members CASCADE;
+-- DROP TABLE conversations        CASCADE;
+-- DROP TABLE key_bundles          CASCADE;
+-- DROP TABLE profiles             CASCADE;
+-- DROP TABLE users                CASCADE;
+-- DROP TABLE delivery_tokens      CASCADE;
 
 
 -- 1. USERS
-CREATE TABLE users (
-                       user_id       NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-                       username      VARCHAR2(50)  NOT NULL,
-                       password_hash VARCHAR2(255) NOT NULL,
-                       created_at    TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL,
-                       CONSTRAINT uk_users_username  UNIQUE (username),
-                       CONSTRAINT ck_users_username_len CHECK (LENGTH(username) BETWEEN 3 AND 50)
+CREATE TABLE users
+(
+    id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    username      VARCHAR(100)              NOT NULL,
+    password_hash VARCHAR(256)              NOT NULL,
+    created_at    TIMESTAMPTZ DEFAULT now() NOT NULL,
+    deleted_at    TIMESTAMPTZ,
+    CONSTRAINT uk_users_username UNIQUE (username),
+    CONSTRAINT ck_users_username_len CHECK (char_length(username) BETWEEN 3 AND 100)
 );
 
-COMMENT ON TABLE  users               IS 'User accounts. password_hash is BCrypt output — never logged or serialized.';
-COMMENT ON COLUMN users.user_id       IS 'Primary key, auto-generated.';
-COMMENT ON COLUMN users.username      IS 'Unique login name, case-sensitive.';
-COMMENT ON COLUMN users.password_hash IS 'BCrypt hash (cost >= 12). Never returned to clients.';
-COMMENT ON COLUMN users.created_at    IS 'UTC timestamp, seconds/ms as needed by app.';
-
+COMMENT
+ON TABLE  users IS 'User accounts. password_hash is BCrypt output — never logged or serialized.';
+COMMENT
+ON COLUMN users.id            IS 'Primary key, auto-generated.';
+COMMENT
+ON COLUMN users.username      IS 'Unique login name, case-sensitive.';
+COMMENT
+ON COLUMN users.password_hash IS 'BCrypt hash (cost >= 12). Never returned to clients.';
+COMMENT
+ON COLUMN users.created_at    IS 'Account creation time (UTC).';
+COMMENT
+ON COLUMN users.deleted_at IS 'Soft-delete marker. Non-NULL = disabled. A purge job hard-deletes after a grace period. No FK chain from messages or file_attachments points at users any more (Sealed Sender removed sender_id and uploader_id), so history survives regardless — but the user''s own key material (key_bundles) cascades away, making their old sessions unrecoverable.';
 
 -- 2. PROFILES
-CREATE TABLE profiles (
-                          user_id        NUMBER         PRIMARY KEY
-                              REFERENCES users(user_id) ON DELETE CASCADE,
-                          display_name   VARCHAR2(100),
-                          avatar_blob_id NUMBER,
-                          updated_at     TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL
+CREATE TABLE profiles
+(
+    user_id        BIGINT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    display_name   VARCHAR(100),
+    avatar_blob_id BIGINT,
+    updated_at     TIMESTAMPTZ DEFAULT now() NOT NULL
 );
 
-COMMENT ON TABLE  profiles               IS 'User profile data. Auto-created empty on registration.';
-COMMENT ON COLUMN profiles.display_name  IS 'May be client-encrypted if the app prefers; server treats as opaque string.';
-COMMENT ON COLUMN profiles.avatar_blob_id IS 'Optional FK to a file_attachments.file_id (avatar image ciphertext). No FK enforced — see file_attachments.';
+COMMENT
+ON TABLE  profiles IS 'User profile data. Auto-created empty on registration.';
+COMMENT
+ON COLUMN profiles.user_id        IS 'FK to users.id. One profile per user.';
+COMMENT
+ON COLUMN profiles.display_name   IS 'Opaque to the server. May be client-encrypted.';
+COMMENT
+ON COLUMN profiles.avatar_blob_id IS 'Optional FK to file_attachments.file_id (avatar ciphertext). NOT enforced as a real FK — the server must not learn which file is an avatar.';
 
 
--- 3. KEY_BUNDLES
+-- 3 KEY_BUNDLES
 -- Public key material uploaded by each client.
 -- The server stores this WITHOUT understanding it.
-CREATE TABLE key_bundles (
-                             bundle_id         NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-                             user_id           NUMBER NOT NULL,
-                             identity_key      CLOB   NOT NULL,
-                             signed_pre_key    CLOB   NOT NULL,
-                             pre_key_signature CLOB   NOT NULL,
-                             one_time_pre_keys CLOB   NOT NULL,
-                             updated_at        TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL,
-                             CONSTRAINT fk_key_bundles_user UNIQUE (user_id),
-                             CONSTRAINT fk_key_bundles_user_fk FOREIGN KEY (user_id)
-                                 REFERENCES users(user_id) ON DELETE CASCADE,
-                             CONSTRAINT ck_key_bundles_otpk_json CHECK (one_time_pre_keys IS JSON)
+CREATE TABLE key_bundles
+(
+    user_id           BIGINT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    identity_key      TEXT        NOT NULL,
+    signed_pre_key    TEXT        NOT NULL,
+    pre_key_signature TEXT        NOT NULL,
+    updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-COMMENT ON TABLE  key_bundles                   IS 'Public pre-key bundle per user. Base64 strings; opaque to server.';
-COMMENT ON COLUMN key_bundles.identity_key      IS 'Base64 public identity key.';
-COMMENT ON COLUMN key_bundles.signed_pre_key    IS 'Base64 public signed pre-key.';
-COMMENT ON COLUMN key_bundles.pre_key_signature IS 'Base64 signature over signed_pre_key, produced by identity key on the client.';
-COMMENT ON COLUMN key_bundles.one_time_pre_keys IS 'JSON array of {"keyId": number, "publicKey": "base64"}. Atomically consumed by senders via POST /api/keys/consume/{userId}.';
-
--- Note: identity of a user maps 1:1 to a row in key_bundles.
--- UNIQUE(user_id) enforces that. Re-upload replaces via UPSERT.
-
+COMMENT
+ON TABLE  key_bundles IS 'Public pre-key bundle per user. Base64 strings; opaque to the server. Re-upload via UPSERT.';
+COMMENT
+ON COLUMN key_bundles.user_id           IS '1:1 with users.id.';
+COMMENT
+ON COLUMN key_bundles.identity_key      IS 'Base64 public identity key.';
+COMMENT
+ON COLUMN key_bundles.signed_pre_key    IS 'Base64 public signed pre-key. Clients rotate this on a cadence (e.g. weekly) and retain old private SPKs locally for a grace window so in-flight messages still decrypt.';
+COMMENT
+ON COLUMN key_bundles.pre_key_signature IS 'Base64 signature over signed_pre_key, produced by the identity key on the client.';
+COMMENT
+ON COLUMN key_bundles.updated_at        IS 'Last bundle upload / SPK rotation time.';
 
 -- 4. CONVERSATIONS
 -- DIRECT (2 members) or GROUP (N members).
 -- The server routes by membership, not by content.
-CREATE TABLE conversations (
-                               conversation_id NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-                               type            VARCHAR2(10) NOT NULL,
-                               encrypted_meta  CLOB,
-                               created_at      TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL,
-                               CONSTRAINT ck_conversations_type CHECK (type IN ('DIRECT','GROUP'))
+CREATE TABLE conversations
+(
+    conversation_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    type             VARCHAR(10) NOT NULL,
+    encrypted_meta   TEXT,
+    direct_user_low  BIGINT,
+    direct_user_high BIGINT,
+    last_msg_id      BIGINT      NOT NULL DEFAULT 0,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ck_conversations_type CHECK (type IN ('DIRECT', 'GROUP')),
+    CONSTRAINT ck_conversations_direct_pair CHECK (
+        (type = 'DIRECT'
+            AND direct_user_low IS NOT NULL
+            AND direct_user_high IS NOT NULL
+            AND direct_user_low < direct_user_high)
+            OR
+        (type = 'GROUP'
+            AND direct_user_low IS NULL
+            AND direct_user_high IS NULL)
+        ),
+    CONSTRAINT fk_conversations_direct_low FOREIGN KEY (direct_user_low) REFERENCES users (id),
+    CONSTRAINT fk_conversations_direct_high FOREIGN KEY (direct_user_high) REFERENCES users (id)
 );
 
-COMMENT ON TABLE  conversations                IS 'Both 1:1 and group conversations. Routing metadata only — no plaintext content.';
-COMMENT ON COLUMN conversations.type           IS 'DIRECT or GROUP.';
-COMMENT ON COLUMN conversations.encrypted_meta IS 'Client-encrypted group metadata blob (name, avatar id, etc.). NULL for DIRECT. Opaque to server.';
+CREATE UNIQUE INDEX ux_conversations_direct_pair ON conversations (direct_user_low, direct_user_high) WHERE type = 'DIRECT';
 
+COMMENT
+ON TABLE  conversations IS 'Chat metadata. Routing only — no plaintext content. DIRECT dedup is enforced by the partial unique index above.';
+COMMENT
+ON COLUMN conversations.type             IS 'DIRECT or GROUP.';
+COMMENT
+ON COLUMN conversations.encrypted_meta IS 'Client-encrypted group metadata (name, member list, avatar, etc.). NULL for DIRECT. Clients must re-fetch and decrypt this on conversation open AND periodically (e.g. every 60s while a conversation is active), because membership removals are not surfaced as messages — a removed member''s ciphertext looks identical to a valid one at the server.';
+COMMENT
+ON COLUMN conversations.direct_user_low  IS 'For DIRECT: LEAST(a,b) of the two participant user_ids. NULL for GROUP.';
+COMMENT
+ON COLUMN conversations.direct_user_high IS 'For DIRECT: GREATEST(a,b). NULL for GROUP.';
+COMMENT
+ON COLUMN conversations.last_msg_id  IS 'Highest committed message_id. Advanced in the same transaction that inserts the message (after SELECT … FOR UPDATE on this row). Drives inbox recency sort and new-member cursor init.';
 
 -- 5. CONVERSATION_MEMBERS
 -- Routing table + per-member delivery cursor.
 -- The cursor is the fix for the group sync problem:
 -- each member tracks their own "last seen message" independently.
-CREATE TABLE conversation_members (
-                                      conversation_id            NUMBER NOT NULL,
-                                      user_id                    NUMBER NOT NULL,
-                                      role                       VARCHAR2(10) DEFAULT 'MEMBER' NOT NULL,
-                                      joined_at                  TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL,
-                                      last_delivered_message_id  NUMBER DEFAULT 0 NOT NULL,
-                                      last_read_at               TIMESTAMP,
-                                      CONSTRAINT pk_conversation_members PRIMARY KEY (conversation_id, user_id),
-                                      CONSTRAINT fk_cm_conversation FOREIGN KEY (conversation_id)
-                                          REFERENCES conversations(conversation_id) ON DELETE CASCADE,
-                                      CONSTRAINT fk_cm_user FOREIGN KEY (user_id)
-                                          REFERENCES users(user_id) ON DELETE CASCADE,
-                                      CONSTRAINT ck_cm_role CHECK (role IN ('MEMBER','OWNER')),
-                                      CONSTRAINT ck_cm_cursor_nonneg CHECK (last_delivered_message_id >= 0)
+CREATE TABLE conversation_members
+(
+    conversation_id       BIGINT      NOT NULL REFERENCES conversations (conversation_id) ON DELETE CASCADE,
+    user_id               BIGINT      NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    role                  VARCHAR(10) NOT NULL DEFAULT 'MEMBER',
+    joined_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_delivered_msg_id BIGINT      NOT NULL DEFAULT 0,
+    last_read_at          TIMESTAMPTZ,
+    CONSTRAINT pk_conversation_members PRIMARY KEY (conversation_id, user_id),
+    CONSTRAINT ck_cm_role CHECK (role IN ('MEMBER', 'OWNER')),
+    CONSTRAINT ck_cm_cursor_nonneg CHECK (last_delivered_msg_id >= 0)
 );
 
-COMMENT ON TABLE  conversation_members IS 'Membership + delivery state. One row per (user, conversation).';
-COMMENT ON COLUMN conversation_members.role IS 'OWNER or MEMBER. Server does not enforce owner-only operations — clients do.';
-COMMENT ON COLUMN conversation_members.joined_at IS 'Messages with created_at < joined_at are never returned to this member (cannot be decrypted anyway — no Sender Keys).';
-COMMENT ON COLUMN conversation_members.last_delivered_message_id IS 'Per-member sync cursor. Advanced by GET /api/messages/{convId} with no ?since. NEVER shared between members.';
-COMMENT ON COLUMN conversation_members.last_read_at IS 'Client-set read-receipt timestamp (nullable). Used for UI unread indicators; server does not enforce.';
-
+COMMENT
+ON TABLE  conversation_members IS 'Membership + per-member delivery state. One row per (conversation, user).';
+COMMENT
+ON COLUMN conversation_members.role                       IS 'OWNER or MEMBER. Server does not enforce owner-only operations — clients do.';
+COMMENT
+ON COLUMN conversation_members.joined_at                 IS 'Join timestamp. Informational only; the authoritative "don''t fetch history" mechanism is initializing last_delivered_msg_id at join time (see below), not filtering on created_at.';
+COMMENT
+ON COLUMN conversation_members.last_delivered_msg_id IS 'Per-member sync cursor. Advanced by GET /api/messages/{convId} after successful delivery. NEVER shared across members. IMPORTANT: on join, initialize to conversations.last_msg_id in the same transaction as the INSERT — otherwise a new member would be handed the full history (and would not be able to decrypt it anyway, since they lack the prior Sender Keys).';
+COMMENT
+ON COLUMN conversation_members.last_read_at              IS 'Client-set read receipt timestamp. UI only — server does not enforce.';
 
 -- 6. MESSAGES
 -- All content is OPAQUE ciphertext. Server never decrypts.
 -- No "delivered" flag here — that lives on conversation_members
-CREATE TABLE messages (
-                          message_id      NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-                          conversation_id NUMBER NOT NULL,
-                          sender_id       NUMBER NOT NULL,
-                          ciphertext      CLOB   NOT NULL,
-                          iv              VARCHAR2(64) NOT NULL,
-                          message_type    VARCHAR2(30) NOT NULL,
-                          client_msg_id   VARCHAR2(64) NOT NULL,
-                          created_at      TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL,
-                          CONSTRAINT fk_messages_conversation FOREIGN KEY (conversation_id)
-                              REFERENCES conversations(conversation_id) ON DELETE CASCADE,
-                          CONSTRAINT fk_messages_sender FOREIGN KEY (sender_id)
-                              REFERENCES users(user_id),
-                          CONSTRAINT ck_messages_type CHECK (message_type IN ('TEXT','FILE_KEY','SENDER_KEY_DIST','SYSTEM')),
-                          CONSTRAINT ck_messages_client_msg_id_len CHECK (LENGTH(client_msg_id) BETWEEN 1 AND 64)
+CREATE TABLE messages
+(
+    message_id      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    conversation_id BIGINT      NOT NULL REFERENCES conversations (conversation_id) ON DELETE CASCADE,
+    ciphertext      TEXT        NOT NULL,
+    iv              VARCHAR(64) NOT NULL,
+    msg_type        VARCHAR(20) NOT NULL,
+    client_msg_id   VARCHAR(64) NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ck_messages_type CHECK (msg_type IN ('TEXT', 'FILE_KEY', 'SENDER_KEY_DIST')),
+    CONSTRAINT ck_messages_client_msg_id_len CHECK (char_length(client_msg_id) BETWEEN 1 AND 64)
 );
 
-COMMENT ON TABLE  messages               IS 'Encrypted messages. ciphertext is a Base64 blob that the server never inspects.';
-COMMENT ON COLUMN messages.ciphertext    IS 'AES-GCM (or equivalent) ciphertext. Opaque.';
-COMMENT ON COLUMN messages.iv            IS 'Base64 initialization vector. Opaque.';
-COMMENT ON COLUMN messages.message_type  IS 'TEXT | FILE_KEY | SENDER_KEY_DIST | SYSTEM. Routing hint only — server does not interpret.';
-COMMENT ON COLUMN messages.client_msg_id IS 'Client-supplied UUID for idempotency. Sender retries with the same client_msg_id are deduplicated by the server.';
+-- Dedup on (conversation, client_msg_id): client generates UUIDv4, collision risk ~0.
+CREATE UNIQUE INDEX ux_messages_dedup ON messages (conversation_id, client_msg_id);
+
+COMMENT
+ON TABLE  messages IS 'Encrypted messages. NO sender attribution: the server never learns who sent what. Sender identity lives inside the ciphertext, encrypted to the recipients. See delivery_tokens for the submission path.';
+COMMENT
+ON COLUMN messages.ciphertext    IS 'AES-GCM (or equivalent) ciphertext. Opaque.';
+COMMENT
+ON COLUMN messages.iv            IS 'Base64 initialization vector. Opaque.';
+COMMENT
+ON COLUMN messages.msg_type  IS 'TEXT | FILE_KEY | SENDER_KEY_DIST. Routing hint only. SYSTEM removed: server-generated events no longer exist (a new member announces themselves via their own SENDER_KEY_DIST, clients infer).';
+COMMENT
+ON COLUMN messages.client_msg_id IS 'Client-supplied UUIDv4. Enforces idempotency per conversation.';
 
 
--- 7. FILE_ATTACHMENTS
+-- 7. DELIVERY_TOKENS
+CREATE TABLE delivery_tokens
+(
+    token_hash TEXT PRIMARY KEY, -- hex SHA-256 of the raw token; raw is never stored
+    issued_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at    TIMESTAMPTZ,
+    CONSTRAINT ck_delivery_tokens_expiry CHECK (expires_at > issued_at),
+    CONSTRAINT ck_delivery_tokens_hash_hex CHECK (token_hash ~ '^[0-9a-f]{64}$')
+);
+
+CREATE INDEX idx_delivery_tokens_expiry ON delivery_tokens (expires_at) WHERE used_at IS NULL;
+
+COMMENT
+ON TABLE delivery_tokens IS 'Opaque single-use bearer tokens. Each authorizes exactly one unauthenticated submission: either a sealed message POST or a sealed file upload. NO user_id column — the token is unlinkable to its issuer. Rate-limit issuance in the app layer; consume with UPDATE … RETURNING (never SELECT-then-UPDATE).';
+COMMENT
+ON COLUMN delivery_tokens.token_hash IS 'SHA-256 hex of the raw token handed to the client. Storing the hash means a DB leak does not yield usable tokens.';
+COMMENT
+ON COLUMN delivery_tokens.used_at    IS 'NULL until consumed. Concurrent submissions with the same token: only the first UPDATE … WHERE used_at IS NULL wins; the rest see zero rows and must be rejected.';
+
+-- 8. FILE_ATTACHMENTS
 -- Ciphertext metadata only. Blob bytes live on disk.
 -- Deliberately NO FK from messages or conversations —
 -- the file-to-chat link lives inside encrypted chat messages,
 -- so the server cannot learn which chat a file belongs to.
-CREATE TABLE file_attachments (
-                                  file_id         NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-                                  uploader_id     NUMBER NOT NULL,
-                                  storage_path    VARCHAR2(512) NOT NULL,
-                                  ciphertext_size NUMBER NOT NULL,
-                                  created_at      TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL,
-                                  CONSTRAINT fk_file_uploader FOREIGN KEY (uploader_id)
-                                      REFERENCES users(user_id),
-                                  CONSTRAINT ck_file_size_positive CHECK (ciphertext_size > 0),
-                                  CONSTRAINT ck_file_size_max      CHECK (ciphertext_size <= 26214400)  -- 25 MB
+CREATE TABLE file_attachments
+(
+    file_id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    storage_path       VARCHAR(512) NOT NULL,
+    ciphertext_size    BIGINT       NOT NULL,
+    created_at         TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    last_downloaded_at TIMESTAMPTZ,
+    CONSTRAINT ck_file_size_positive CHECK (ciphertext_size > 0),
+    CONSTRAINT ck_file_size_max CHECK (ciphertext_size <= 26214400)
 );
 
-COMMENT ON TABLE  file_attachments               IS 'Metadata for encrypted file blobs. Bytes live on filesystem (KIWI_UPLOAD_DIR).';
-COMMENT ON COLUMN file_attachments.storage_path  IS 'Server-internal path (e.g. /uploads/8c3f...-uuid.bin). Never returned to clients.';
-COMMENT ON COLUMN file_attachments.ciphertext_size IS 'Size of the encrypted blob in bytes (not the original file).';
+CREATE INDEX idx_files_orphan_candidate ON file_attachments (created_at) WHERE last_downloaded_at IS NULL;
+
+COMMENT
+ON TABLE  file_attachments IS 'Metadata for encrypted blobs. NO uploader attribution: uploads use delivery tokens, same as messages. The server never learns who uploaded a file — otherwise the (uploader, timestamp) + (message, timestamp) correlation defeats Sealed Sender.';
+COMMENT
+ON COLUMN file_attachments.last_downloaded_at IS 'Set on first successful download. Used by GC: files never downloaded within N days are deleted (they were uploaded but never referenced in a delivered message). The "my uploaded files" endpoint is gone — without uploader_id there is nothing to list.';
 -- Note: 26214400 = 25 * 1024 * 1024, matches the 413 threshold at POST /api/files.
 
-
+-- ============================================================
+-- BACKGROUND JOBS (must be implemented; not enforced by schema)
+-- ============================================================
+-- 1. Expired tokens:
+--      DELETE FROM delivery_tokens
+--       WHERE expires_at < now() - interval '7 days';
+--    (the extra week is a grace period for debugging — used_at is
+--    already recorded, so nothing here is needed for correctness)
+--
+-- 2. Orphaned files (uploaded but never downloaded after N days):
+--      DELETE FROM file_attachments
+--       WHERE last_downloaded_at IS NULL
+--         AND created_at < now() - interval '14 days';
+--    Then delete the corresponding blobs from KIWI_UPLOAD_DIR.
+--    CAVEAT: a file is "orphan" only if it was uploaded but never
+--    referenced in any delivered message. Because messages are
+--    opaque, we cannot check reference counts directly. The
+--    heuristic "never downloaded in 14 days" is close but not
+--    exact: a valid file whose message the recipient hasn't opened
+--    yet would be deleted. Acceptable for MVP, but document the
+--    risk and consider making N configurable.
 -- ============================================================
 -- INDEXES
 -- ============================================================
--- Users: single-column UNIQUE already created inline.
+-- (Defined here, once. Do not duplicate inline.)
 
--- Look up all conversations a user is a member of.
+-- "List my conversations" — the query that runs on every inbox open.
 CREATE INDEX idx_cm_user ON conversation_members (user_id, conversation_id);
 
--- Cursor-based message fetch:
+-- Cursor-based fetch:
 --   SELECT * FROM messages
 --    WHERE conversation_id = ? AND message_id > ?
 --    ORDER BY message_id ASC
 CREATE INDEX idx_messages_conv_id ON messages (conversation_id, message_id);
-
--- Idempotency: retrying the same client_msg_id never duplicates.
-CREATE UNIQUE INDEX ux_messages_dedup
-    ON messages (conversation_id, sender_id, client_msg_id);
-
--- Optional: "my uploaded files" listing (post-MVP convenience).
-CREATE INDEX idx_files_uploader ON file_attachments (uploader_id, created_at DESC);
-
-
--- ============================================================
--- VERIFICATION (optional — run manually after install)
--- ============================================================
--- SELECT table_name, num_rows FROM user_tables ORDER BY table_name;
--- SELECT index_name, table_name FROM user_indexes ORDER BY table_name;
---
--- Expected tables:  USERS, PROFILES, KEY_BUNDLES,
---                   CONVERSATIONS, CONVERSATION_MEMBERS,
---                   MESSAGES, FILE_ATTACHMENTS
--- ============================================================
