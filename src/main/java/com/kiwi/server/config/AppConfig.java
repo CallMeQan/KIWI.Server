@@ -1,5 +1,7 @@
 package com.kiwi.server.config;
 
+import io.github.cdimascio.dotenv.Dotenv;
+
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -34,14 +36,11 @@ public final class AppConfig {
         validate();
     }
 
-    public static AppConfig fromEnv() {
-        return fromEnv(System.getenv());
-    }
-
     /**
      * Separated from {@link System#getenv()} so the mapping can be tested.
      */
-    public static AppConfig fromEnv(Map<String, String> env) {
+    public static AppConfig fromEnv() {
+        Dotenv env = Dotenv.load();
         List<String> errors = new ArrayList<>();
 
         int port = parseInt(env.get("KIWI_PORT"), DEFAULT_PORT, "KIWI_PORT", errors);
@@ -100,7 +99,7 @@ public final class AppConfig {
         }
     }
 
-    private static String required(Map<String, String> env, String name, List<String> errors) {
+    private static String required(Dotenv env, String name, List<String> errors) {
         String value = env.get(name);
         if (value == null || value.isBlank()) {
             errors.add(name + " is required");
