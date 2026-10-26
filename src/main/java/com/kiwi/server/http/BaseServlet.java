@@ -25,37 +25,33 @@ public abstract class BaseServlet extends HttpServlet {
     protected static final int MAX_JSON_BYTES = 1_048_576;
 
     @Override
-    protected final void service(HttpServletRequest request, HttpServletResponse response)
+    protected final void service(HttpServletRequest req, HttpServletResponse res)
             throws IOException {
         try {
-            handleRequest(request, response);
+            handleRequest(req, res);
         } catch (JsonParseException e) {
-            GlobalExceptionHandler.write(response,
-                    new ValidationException("Malformed JSON body", e));
+            GlobalExceptionHandler.write(res, new ValidationException("Malformed JSON body", e));
         } catch (Exception e) {
-            GlobalExceptionHandler.write(response, e);
+            GlobalExceptionHandler.write(res, e);
         }
     }
 
-    protected abstract void handleRequest(HttpServletRequest request,
-                                          HttpServletResponse response) throws Exception;
+    protected abstract void handleRequest(HttpServletRequest req, HttpServletResponse res) throws Exception;
 
-    protected static void writeJson(HttpServletResponse response, int status,
-                                    ApiResponse<?> body) throws IOException {
-        response.setStatus(status);
-        response.setContentType("application/json;charset=utf-8");
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.getWriter().write(JsonUtil.GSON.toJson(body));
+    protected static void writeJson(HttpServletResponse res, int status, ApiResponse<?> body) throws IOException {
+        res.setStatus(status);
+        res.setContentType("application/json;charset=utf-8");
+        res.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        res.getWriter().write(JsonUtil.GSON.toJson(body));
     }
 
-    protected static <T> T readJson(HttpServletRequest request, Class<T> type)
-            throws IOException {
-        long declaredLength = request.getContentLengthLong();
+    protected static <T> T readJson(HttpServletRequest req, Class<T> type) throws IOException {
+        long declaredLength = req.getContentLengthLong();
         if (declaredLength > MAX_JSON_BYTES) {
-            throw new PayloadTooLargeException("JSON request body is too large");
+            throw new PayloadTooLargeException("JSON req body is too large");
         }
 
-        byte[] bytes = request.getInputStream().readNBytes(MAX_JSON_BYTES + 1);
+        byte[] bytes = req.getInputStream().readNBytes(MAX_JSON_BYTES + 1);
         if (bytes.length > MAX_JSON_BYTES) {
             throw new PayloadTooLargeException("JSON request body is too large");
         }
@@ -71,8 +67,8 @@ public abstract class BaseServlet extends HttpServlet {
         return value;
     }
 
-    protected static void requireMethod(HttpServletRequest request, String method) {
-        if (!method.equalsIgnoreCase(request.getMethod())) {
+    protected static void requireMethod(HttpServletRequest req, String method) {
+        if (!method.equalsIgnoreCase(req.getMethod())) {
             throw new MethodNotAllowedException(method);
         }
     }

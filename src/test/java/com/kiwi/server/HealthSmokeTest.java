@@ -29,8 +29,8 @@ class HealthSmokeTest {
     @Test
     void healthAndUnknownRouteUseTheEnvelope() throws Exception {
         AppConfig config = AppConfig.of(0,
-                "jdbc:oracle:thin:@localhost:1521/XEPDB1",
-                "kiwi", "test-password", JWT_SECRET, uploadDir, 1440);
+                "jdbc:postgresql://localhost:5432/mydb",
+                "postgres", "test-password", JWT_SECRET, uploadDir, 1440);
         Main app = new Main(config);
         try {
             app.start();
@@ -82,11 +82,13 @@ class HealthSmokeTest {
     @Test
     void missingSecretsAbortConfiguration() {
         IllegalStateException error = assertThrows(IllegalStateException.class,
-                AppConfig::fromEnv);
+                () -> AppConfig.from(Map.of()));
         assertTrue(error.getMessage().contains("KIWI_JWT_SECRET"));
 
         IllegalStateException shortSecret = assertThrows(IllegalStateException.class,
-                AppConfig::fromEnv);
+                () -> AppConfig.from(Map.of(
+                        "KIWI_DB_PASSWORD", "test-password",
+                        "KIWI_JWT_SECRET", "short")));
         assertTrue(shortSecret.getMessage().contains("at least 32"));
     }
 
