@@ -1,11 +1,24 @@
 package com.kiwi.server;
 
+import com.kiwi.server.auth.AuthFilter;
+import com.kiwi.server.auth.AuthService;
+import com.kiwi.server.auth.AuthServiceImpl;
+import com.kiwi.server.auth.BCryptPasswordHasher;
+import com.kiwi.server.auth.JwtTokenService;
 import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
+import com.kiwi.server.dao.AuthSessionDao;
+import com.kiwi.server.dao.AuthSessionDaoImpl;
+import com.kiwi.server.dao.ProfileDao;
+import com.kiwi.server.dao.ProfileDaoImpl;
+import com.kiwi.server.dao.UserDao;
+import com.kiwi.server.dao.UserDaoImpl;
 import com.kiwi.server.http.AuthServlet;
 import com.kiwi.server.http.HealthServlet;
 import com.kiwi.server.http.KeyBundleServlet;
 import com.kiwi.server.http.NotFoundServlet;
+import jakarta.servlet.DispatcherType;
+import org.eclipse.jetty.ee10.servlet.FilterHolder;
 import org.eclipse.jetty.ee10.servlet.ServletContextHandler;
 import org.eclipse.jetty.ee10.servlet.ServletHolder;
 import org.eclipse.jetty.server.Server;
@@ -13,11 +26,13 @@ import org.eclipse.jetty.server.Server;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
+import java.util.EnumSet;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public final class Main {
     private static final Logger logger = Logger.getLogger(Main.class.getName());
+    private static final String JWT_ISSUER = "kiwi-server";
 
     private final AppConfig config;
     private final Database database;
@@ -42,11 +57,55 @@ public final class Main {
 
         // NOTE: To create new route, create new file in package http and inherit BaseServlet.java
         ServletContextHandler context = new ServletContextHandler("/");
+
+        UserDao userDao = new UserDaoImpl(database);
+        ProfileDao profileDao = new ProfileDaoImpl(database);
+        AuthSessionDao sessionDao = new AuthSessionDaoImpl(database);
+        AuthService authService = new AuthServiceImpl(database, userDao, profileDao,
+                sessionDao, new BCryptPasswordHasher(),
+                new JwtTokenService(config.getJwtSecret(), JWT_ISSUER),
+                config.getTokenTtlMinutes());
+
+        context.addFilter(new FilterHolder(new AuthFilter(authService)), "/api/*",
+                EnumSet.of(DispatcherType.REQUEST));
+
         context.addServlet(new ServletHolder(new HealthServlet()), "/api/health");
 
-        // Key bundle: PUT /api/keys/bundle, GET /api/keys/{accountId}
+        // Key bundle: PUT /api/keys/bundle, GET /api/keys/:userId
         context.addServlet(new ServletHolder(new KeyBundleServlet(database)), "/api/keys/*");
-        context.addServlet(new ServletHolder(new AuthServlet()), "/api/auth/*");
+
+        /*
+        Auth:
+        - POST /api/auth/register,
+        - POST /api/auth/login,
+        - POST /api/auth/logout,
+        - GET /api/auth/me
+
+        If user forget password = lost account forever, true E2EE server blind
+         */
+        context.addServlet(new ServletHolder(new AuthServlet(authService)), "/api/auth/*");
+
+        /*
+        TODO: Add websocket feature
+        For one to one and group chat E2EE
+        Support file attachments please.
+         */
+        // context.addServlet(new ServletHolder(new WebSocketServlet()), "/ws");
+
+        /*
+        TODO: Add group chat management feature
+        - GET /api/groups (Get list of group current user joined) (Maybe merge with Profile section?)
+
+        - POST /api/group (create group chat)
+        - GET /api/group/:groupId (Get details about current group)
+        - POST /api/group/:groupId/join (member join via code or owner add them using their uuid)
+        - POST /api/group/:groupId/leave (member press leave button)
+        - POST /api/group/:groupId/kick (member got kicked by owner)
+        - DELETE /api/group/:groupId (owner decide to delete the group chat)
+         */
+        // context.addServlet(new ServletHolder(new GroupServiceServlet()), "/api/group/*");
+
+        // This handle Not Found for random path.
         context.addServlet(new ServletHolder(new NotFoundServlet()), "/*");
 
         server.setHandler(context);

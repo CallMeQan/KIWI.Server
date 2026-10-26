@@ -59,7 +59,8 @@ class HealthSmokeTest {
                             .build(),
                     HttpResponse.BodyHandlers.ofString());
 
-            assertEquals(404, missing.statusCode());
+            assertEquals(401, missing.statusCode());
+            assertEquals("Bearer", missing.headers().firstValue("WWW-Authenticate").orElse(null));
             JsonObject missingBody = JsonParser.parseString(missing.body()).getAsJsonObject();
             assertFalse(missingBody.get("success").getAsBoolean());
             assertTrue(missingBody.get("data").isJsonNull());
