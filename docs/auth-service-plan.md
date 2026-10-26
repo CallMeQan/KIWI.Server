@@ -7,7 +7,8 @@
 - Stage 1 complete (models, DAOs, integration tests pass).
 - Stage 2 complete (2026-10-26).
 - Stage 3 complete (2026-10-26).
-- Stage 4 pending.
+- Stage 4 complete (2026-10-26).
+- Stage 5 complete (2026-10-26).
 
 **Scope:** User registration, login, logout, current-user lookup, JWT authentication, and session revocation.  
 **Base contract:** `src/main/resources/schema.sql` is the source of truth. `MVP.md` and `docs/rebuild-stage-plan.md` are stale where they say Oracle; the running stack is PostgreSQL.
@@ -28,6 +29,8 @@ Verified in the repository:
 - `HealthSmokeTest` expects an unknown `/api/*` route to return `401` without a token. `AuthHttpIntegrationTest` covers the `404` case with a valid token.
 - `HealthSmokeTest.missingSecretsAbortConfiguration` now passes explicit maps to `AppConfig.from` and no longer reads the ambient `.env`.
 - `DatabaseConnectionTest` is an env-gated JUnit integration test.
+- Full suite: 44 tests, 0 failures, 0 skipped against real PostgreSQL. Covers concurrency, filter behavior, and serialization safety.
+- Complete auth documentation: `docs/auth/README.md`.
 
 **Stage 0 execution note (2026-10-25):** The database user `root` was granted `USAGE, CREATE` on schema `public`. `schema.sql` applied cleanly. Verification: nine tables, zero `users`, zero `auth_sessions`, and the expected `auth_sessions` indexes.
 
@@ -35,7 +38,11 @@ Verified in the repository:
 
 **Stage 2 execution note (2026-10-26):** Stage 2 code was already committed, but the worktree did not compile: `AuthServlet` had an unfinished `if ()` stub and `BaseServlet.requireMethod` had been removed while `HealthServlet` still called it. Restored `requireMethod`, replaced the stub, and isolated config tests from `.env` with `AppConfig.from`. The full suite passed against PostgreSQL: 32 tests, 0 failures, 0 skipped. Gate coverage includes register/login, duplicate `409`, identical bad-credential `401`, JWT expiry and tampering, older-session revocation, and rejection of passwords over 72 UTF-8 bytes.
 
-**Stage 3 execution note (2026-10-26):** Added `AuthFilter`, `HttpUtil`, request/response DTOs, `AuthViewMapper`, `AuthServlet` routing, and `Main` wiring. The filter requires a bearer token on `/api/*` except `/api/health`, `/api/auth/register`, `/api/auth/login`, and `OPTIONS`. Unknown `/api/*` returns `401` without a token and `404` with a valid token. `AuthHttpIntegrationTest` covers the full register -> login -> me -> logout flow, duplicate `409`, identical bad-credential `401`, second-login revocation, missing/malformed/expired/tampered tokens, protected `/api/keys/*`, and method/validation errors. Full suite: 36 tests, 0 failures, 0 skipped; `users` and `auth_sessions` were left at zero rows. Stage 4 is not started.
+**Stage 3 execution note (2026-10-26):** Added `AuthFilter`, `HttpUtil`, request/response DTOs, `AuthViewMapper`, `AuthServlet` routing, and `Main` wiring. The filter requires a bearer token on `/api/*` except `/api/health`, `/api/auth/register`, `/api/auth/login`, and `OPTIONS`. Unknown `/api/*` returns `401` without a token and `404` with a valid token. `AuthHttpIntegrationTest` covers the full register -> login -> me -> logout flow, duplicate `409`, identical bad-credential `401`, second-login revocation, missing/malformed/expired/tampered tokens, protected `/api/keys/*`, and method/validation errors. Full suite: 36 tests, 0 failures, 0 skipped; `users` and `auth_sessions` were left at zero rows. Stage 4 followed on 2026-10-26.
+
+**Stage 4 execution note (2026-10-26):** Added a concurrent-login integration test: two simultaneous logins leave one active session and one valid token. Added filter unit tests with a stub `AuthService`, a case-sensitive username test, and serialization tests proving the password hash never reaches JSON. Removed the database URL from startup logs. Logging review found no auth code path that logs passwords, hashes, tokens, or session IDs. Clean suite: 44 tests, 0 failures, 0 skipped against real PostgreSQL. Verified nine application tables, `ux_auth_sessions_one_active`, `users=0`, and `auth_sessions=0`. Scheduled expiry cleanup remains optional and unimplemented; `AuthSessionDao.deleteExpired` is available.
+
+**Stage 5 execution note (2026-10-26):** Added `docs/auth/README.md` with quick start, configuration, database initialization, API examples, JWT and session lifecycle, security model, testing, operations, troubleshooting, and out-of-scope gaps. The document covers real PostgreSQL integration variables, password rules, single-session behavior, and known production blockers: login rate limiting, scheduled session cleanup, and the case-sensitivity decision. All acceptance criteria pass; the stage plan is complete.
 
 ---
 
