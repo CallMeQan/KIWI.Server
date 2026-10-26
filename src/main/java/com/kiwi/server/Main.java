@@ -117,7 +117,7 @@ public final class Main {
         server.start();
         URI uri = server.getURI();
         logger.info("Server listening on " + uri);
-        logger.info("Database ready for " + config.getDbUrl());
+        logger.info("Database connection configured");
     }
 
     public void join() throws InterruptedException {

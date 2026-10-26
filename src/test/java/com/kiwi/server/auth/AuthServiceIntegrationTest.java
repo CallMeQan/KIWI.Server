@@ -18,11 +18,20 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
 import java.sql.PreparedStatement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -197,6 +206,90 @@ class AuthServiceIntegrationTest {
                 () -> authService.register(username, "a".repeat(73)));
 
         assertFalse(userDao.existsByUsername(username));
+    }
+
+    @Test
+    void usernamesAreCaseSensitive() {
+        String username = uniqueUsername();
+        String uppercase = username.toUpperCase(Locale.ROOT);
+
+        try {
+            userId = authService.register(username, PASSWORD).getUser().getId();
+            UserAccount other = authService.register(uppercase, PASSWORD);
+
+            assertNotEquals(userId, other.getUser().getId());
+            assertEquals(uppercase, other.getUser().getUsername());
+            assertEquals(uppercase,
+                    userDao.findByUsername(uppercase).orElseThrow().getUsername());
+        } finally {
+            deleteUser(uppercase);
+        }
+    }
+
+    @Test
+    void concurrentLoginsLeaveExactlyOneActiveSession() throws Exception {
+        String username = uniqueUsername();
+        userId = authService.register(username, PASSWORD).getUser().getId();
+
+        int attempts = 2;
+        ExecutorService executor = Executors.newFixedThreadPool(attempts);
+        CyclicBarrier barrier = new CyclicBarrier(attempts);
+        try {
+            List<Future<LoginResult>> futures = new ArrayList<>();
+            for (int i = 0; i < attempts; i++) {
+                futures.add(executor.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    return authService.login(username, PASSWORD);
+                }));
+            }
+
+            List<LoginResult> results = new ArrayList<>();
+            for (Future<LoginResult> future : futures) {
+                results.add(future.get(20, TimeUnit.SECONDS));
+            }
+            assertEquals(attempts, results.size());
+
+            long activeSessions = database.withConnection(connection -> {
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "SELECT count(*) FROM auth_sessions "
+                                + "WHERE user_id = ? AND revoked_at IS NULL "
+                                + "AND expires_at > now()")) {
+                    statement.setLong(1, userId);
+                    try (var resultSet = statement.executeQuery()) {
+                        resultSet.next();
+                        return resultSet.getLong(1);
+                    }
+                }
+            });
+            assertEquals(1, activeSessions);
+
+            int validTokens = 0;
+            for (LoginResult result : results) {
+                try {
+                    authService.authenticate(result.getToken());
+                    validTokens++;
+                } catch (UnauthorizedException expected) {
+                    // The other login committed last and revoked this session.
+                }
+            }
+            assertEquals(1, validTokens);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private void deleteUser(String username) {
+        if (database == null) {
+            return;
+        }
+        database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "DELETE FROM users WHERE username = ?")) {
+                statement.setString(1, username);
+                statement.executeUpdate();
+            }
+            return null;
+        });
     }
 
     private static String uniqueUsername() {
