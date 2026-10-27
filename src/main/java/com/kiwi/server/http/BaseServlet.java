@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.logging.Logger;
 
 /**
  * Base controller for all API servlets.
@@ -24,16 +25,26 @@ import java.nio.charset.StandardCharsets;
  * failure becomes the same JSON envelope instead of Jetty's HTML error page.
  */
 public abstract class BaseServlet extends HttpServlet {
+    private static final Logger logger = Logger.getLogger(BaseServlet.class.getName());
+
     protected static final int MAX_JSON_BYTES = 1_048_576;
 
     @Override
     protected final void service(HttpServletRequest req, HttpServletResponse res)
             throws IOException {
+        String method = req.getMethod();
+        String uri = req.getRequestURI();
+        logger.fine(() -> "Handling " + method + " " + uri);
         try {
             handleRequest(req, res);
+            logger.fine(() -> "Completed " + method + " " + uri
+                    + " status=" + res.getStatus());
         } catch (JsonParseException e) {
+            logger.info(() -> "Malformed JSON for " + method + " " + uri);
             GlobalExceptionHandler.write(res, new ValidationException("Malformed JSON body", e));
         } catch (Exception e) {
+            logger.fine(() -> "Request failed " + method + " " + uri
+                    + ": " + e.getClass().getSimpleName());
             GlobalExceptionHandler.write(res, e);
         }
     }

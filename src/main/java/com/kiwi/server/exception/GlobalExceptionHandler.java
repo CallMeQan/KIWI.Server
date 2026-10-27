@@ -40,6 +40,8 @@ public final class GlobalExceptionHandler {
         if (error instanceof ApiException apiError) {
             status = apiError.getHttpStatus();
             message = apiError.getMessage();
+            logger.fine("API failure status=" + status
+                    + " errorCode=" + apiError.getErrorCode());
         } else if (error instanceof JsonParseException) {
             status = 400;
             message = "Malformed JSON body";

@@ -9,8 +9,10 @@ import java.sql.ResultSet;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.logging.Logger;
 
 public final class ProfileDaoImpl implements ProfileDao {
+    private static final Logger logger = Logger.getLogger(ProfileDaoImpl.class.getName());
     private static final String INSERT_EMPTY_SQL =
             "INSERT INTO profiles (user_id) VALUES (?)";
     private static final String FIND_BY_USER_ID_SQL =
@@ -25,6 +27,7 @@ public final class ProfileDaoImpl implements ProfileDao {
 
     @Override
     public void insertEmpty(long userId) {
+        logger.fine(() -> "Inserting empty profile userId=" + userId);
         database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(INSERT_EMPTY_SQL)) {
                 statement.setLong(1, userId);
@@ -36,6 +39,7 @@ public final class ProfileDaoImpl implements ProfileDao {
 
     @Override
     public Optional<Profile> findByUserId(long userId) {
+        logger.fine(() -> "Finding profile userId=" + userId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_BY_USER_ID_SQL)) {

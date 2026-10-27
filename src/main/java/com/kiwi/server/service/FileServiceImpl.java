@@ -15,8 +15,11 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public final class FileServiceImpl implements FileService {
+    private static final Logger logger = Logger.getLogger(FileServiceImpl.class.getName());
     private static final String FILE_NOT_FOUND = "File not found";
     private static final String STORED_FILES_DIR = "files";
 
@@ -41,6 +44,7 @@ public final class FileServiceImpl implements FileService {
     @Override
     public FileAttachment store(InputStream body, long declaredLength) {
         Objects.requireNonNull(body, "body");
+        logger.fine(() -> "Storing file declaredLength=" + declaredLength);
         if (declaredLength > maxBytes) {
             throw new PayloadTooLargeException("File is too large");
         }
@@ -71,12 +75,17 @@ public final class FileServiceImpl implements FileService {
             attachment.setStoragePath(STORED_FILES_DIR + "/" + storedName);
             attachment.setCiphertextSize(size);
             try {
-                return fileAttachmentDao.insert(attachment);
+                FileAttachment stored = fileAttachmentDao.insert(attachment);
+                logger.info(() -> "Stored file fileId=" + stored.getFileId()
+                        + " size=" + stored.getCiphertextSize());
+                return stored;
             } catch (RuntimeException e) {
+                logger.warning(() -> "Metadata insert failed; deleting stored file");
                 FileUtil.deleteQuietly(target);
                 throw e;
             }
         } catch (IOException e) {
+            logger.log(Level.SEVERE, "Could not store file", e);
             throw new IllegalStateException("Could not store file", e);
         } finally {
             FileUtil.deleteQuietly(temp);
@@ -85,6 +94,7 @@ public final class FileServiceImpl implements FileService {
 
     @Override
     public FileDownload open(long fileId) {
+        logger.fine(() -> "Opening file fileId=" + fileId);
         FileAttachment attachment = fileAttachmentDao.findById(fileId)
                 .orElseThrow(() -> new NotFoundException(FILE_NOT_FOUND));
 
@@ -112,6 +122,7 @@ public final class FileServiceImpl implements FileService {
 
     @Override
     public void markDownloaded(long fileId) {
+        logger.fine(() -> "Marking file downloaded fileId=" + fileId);
         fileAttachmentDao.markDownloaded(fileId);
     }
 }

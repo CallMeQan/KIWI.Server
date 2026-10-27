@@ -7,6 +7,7 @@ import com.kiwi.server.auth.services.BCryptPasswordHasher;
 import com.kiwi.server.auth.services.JwtTokenService;
 import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
+import com.kiwi.server.config.LoggingConfig;
 import com.kiwi.server.dao.AuthSessionDao;
 import com.kiwi.server.dao.AuthSessionDaoImpl;
 import com.kiwi.server.dao.KeyBundleDao;
@@ -52,6 +53,7 @@ public final class Main {
 
         try {
             Files.createDirectories(config.getUploadDir().resolve("files"));
+            logger.info(() -> "Upload directory ready: " + config.getUploadDir());
         } catch (IOException e) {
             throw new IllegalStateException("Could not create upload directory: "
                     + config.getUploadDir(), e);
@@ -118,13 +120,14 @@ public final class Main {
         server.setHandler(context);
         server.setStopAtShutdown(true);
         server.setStopTimeout(5_000L);
+        logger.info("HTTP routes configured");
     }
 
     public void start() throws Exception {
         server.start();
         URI uri = server.getURI();
         logger.info("Server listening on " + uri);
-        logger.info("Database connection configured");
+        logger.info("Database access configured");
     }
 
     public void join() throws InterruptedException {
@@ -148,6 +151,9 @@ public final class Main {
     }
 
     public static void main(String[] args) {
+        LoggingConfig.configure();
+        logger.info("Starting KIWI server");
+
         AppConfig config;
         try {
             config = AppConfig.fromEnv();

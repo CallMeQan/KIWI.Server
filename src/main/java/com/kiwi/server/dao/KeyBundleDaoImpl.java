@@ -10,8 +10,10 @@ import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.logging.Logger;
 
 public final class KeyBundleDaoImpl implements KeyBundleDao {
+    private static final Logger logger = Logger.getLogger(KeyBundleDaoImpl.class.getName());
     private static final String UPSERT_SQL =
             "INSERT INTO key_bundles "
                     + "(user_id, identity_key, signed_pre_key, pre_key_signature) "
@@ -39,6 +41,7 @@ public final class KeyBundleDaoImpl implements KeyBundleDao {
     @Override
     public KeyBundle upsert(KeyBundle bundle) {
         Objects.requireNonNull(bundle, "bundle");
+        logger.fine(() -> "Upserting key bundle userId=" + bundle.getUserId());
         return database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(UPSERT_SQL)) {
                 statement.setLong(1, bundle.getUserId());
@@ -57,6 +60,7 @@ public final class KeyBundleDaoImpl implements KeyBundleDao {
 
     @Override
     public Optional<KeyBundle> findByUserId(long userId) {
+        logger.fine(() -> "Finding key bundle userId=" + userId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_BY_USER_ID_SQL)) {

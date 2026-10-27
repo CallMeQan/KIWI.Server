@@ -70,15 +70,19 @@ public final class Database {
             boolean previousAutoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
             transactionConnection.set(connection);
+            logger.fine("Transaction started");
             try {
                 T result = work.run(connection);
                 connection.commit();
+                logger.fine("Transaction committed");
                 return result;
             } catch (SQLException e) {
                 rollback(connection, e);
+                logger.fine("Transaction rolled back after SQL failure");
                 throw new DataAccessException("Transaction failed", e);
             } catch (RuntimeException e) {
                 rollback(connection, e);
+                logger.fine("Transaction rolled back after application failure");
                 throw e;
             } finally {
                 transactionConnection.remove();
@@ -90,6 +94,7 @@ public final class Database {
     }
 
     private Connection open() throws SQLException {
+        logger.fine("Opening database connection");
         return DriverManager.getConnection(url, user, password);
     }
 

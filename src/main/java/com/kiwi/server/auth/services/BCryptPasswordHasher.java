@@ -4,12 +4,16 @@ import org.mindrot.jbcrypt.BCrypt;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
+import java.util.logging.Logger;
 
 /**
  * BCrypt wrapper. The cost is fixed at 12 and passwords are capped at the
  * 72-byte BCrypt limit so the hash never silently ignores trailing bytes.
  */
 public final class BCryptPasswordHasher implements PasswordHasher {
+    private static final Logger logger = Logger.getLogger(
+            BCryptPasswordHasher.class.getName());
+
     public static final int COST = 12;
     public static final int MAX_PASSWORD_BYTES = 72;
 
@@ -20,6 +24,7 @@ public final class BCryptPasswordHasher implements PasswordHasher {
             throw new IllegalArgumentException(
                     "Password must be at most " + MAX_PASSWORD_BYTES + " UTF-8 bytes");
         }
+        logger.fine(() -> "Hashing password with BCrypt cost=" + COST);
         return BCrypt.hashpw(rawPassword, BCrypt.gensalt(COST));
     }
 
@@ -34,6 +39,7 @@ public final class BCryptPasswordHasher implements PasswordHasher {
         try {
             return BCrypt.checkpw(rawPassword, passwordHash);
         } catch (IllegalArgumentException e) {
+            logger.fine("BCrypt verification rejected a malformed hash");
             return false;
         }
     }

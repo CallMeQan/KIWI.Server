@@ -166,9 +166,11 @@ class AuthHttpIntegrationTest {
         assertUnauthorized(get("/api/auth/me", null));
         assertUnauthorized(get("/api/auth/me", "not-a-jwt"));
 
-        char last = token.charAt(token.length() - 1);
-        String tampered = token.substring(0, token.length() - 1)
-                + (last == 'a' ? 'b' : 'a');
+        int signatureStart = token.lastIndexOf('.') + 1;
+        char signatureChar = token.charAt(signatureStart);
+        char replacement = signatureChar == 'A' ? 'B' : 'A';
+        String tampered = token.substring(0, signatureStart) + replacement
+                + token.substring(signatureStart + 1);
         assertUnauthorized(get("/api/auth/me", tampered));
 
         JwtTokenService tokenService = new JwtTokenService(JWT_SECRET, "kiwi-server");

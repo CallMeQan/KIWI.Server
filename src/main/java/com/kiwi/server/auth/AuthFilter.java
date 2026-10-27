@@ -15,12 +15,15 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Objects;
 import java.util.Set;
+import java.util.logging.Logger;
 
 /**
  * Requires a valid bearer token for every /api/* route except the public
  * health and credential endpoints. Authentication fails closed.
  */
 public final class AuthFilter implements Filter {
+    private static final Logger logger = Logger.getLogger(AuthFilter.class.getName());
+
     public static final String ATTRIBUTE_USER_ID = "authUserId";
     public static final String ATTRIBUTE_USERNAME = "authUsername";
     public static final String ATTRIBUTE_SESSION_ID = "authSessionId";
@@ -43,12 +46,16 @@ public final class AuthFilter implements Filter {
         HttpServletResponse res = (HttpServletResponse) response;
 
         if ("OPTIONS".equalsIgnoreCase(req.getMethod()) || isPublic(req)) {
+            logger.fine(() -> "Public route " + req.getMethod() + " "
+                    + req.getRequestURI());
             chain.doFilter(request, response);
             return;
         }
 
         String token = HttpUtil.extractBearerToken(req);
         if (token == null) {
+            logger.info(() -> "Unauthorized request without bearer token: "
+                    + req.getMethod() + " " + req.getRequestURI());
             GlobalExceptionHandler.write(res,
                     new UnauthorizedException("Authentication required"));
             return;
@@ -58,6 +65,9 @@ public final class AuthFilter implements Filter {
         try {
             user = authService.authenticate(token);
         } catch (RuntimeException e) {
+            logger.info(() -> "Rejected bearer authentication for "
+                    + req.getMethod() + " " + req.getRequestURI());
+            logger.fine(() -> "Bearer failure: " + e.getClass().getSimpleName());
             GlobalExceptionHandler.write(res, e);
             return;
         }
@@ -65,6 +75,8 @@ public final class AuthFilter implements Filter {
         req.setAttribute(ATTRIBUTE_USER_ID, user.userId());
         req.setAttribute(ATTRIBUTE_USERNAME, user.username());
         req.setAttribute(ATTRIBUTE_SESSION_ID, user.sessionId());
+        logger.fine(() -> "Authenticated request " + req.getMethod() + " "
+                + req.getRequestURI() + " userId=" + user.userId());
         chain.doFilter(request, response);
     }
 

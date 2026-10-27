@@ -2,11 +2,15 @@ package com.kiwi.server.service;
 
 import com.kiwi.server.exception.ValidationException;
 
+import java.util.logging.Logger;
+
 /**
  * Presence and length checks only. Key values are opaque: they are never
  * trimmed, decoded, parsed, or verified here.
  */
 public final class KeyValidator {
+    private static final Logger logger = Logger.getLogger(KeyValidator.class.getName());
+
     public static final int MAX_KEY_CHARS = 16_384;
     public static final int MAX_SIGNATURE_CHARS = 32_768;
 
@@ -15,6 +19,7 @@ public final class KeyValidator {
 
     public static void requireValid(String identityKey, String signedPreKey,
                                     String preKeySignature) {
+        logger.fine("Validating key bundle fields");
         requireText(identityKey, "identityKey", MAX_KEY_CHARS);
         requireText(signedPreKey, "signedPreKey", MAX_KEY_CHARS);
         requireText(preKeySignature, "preKeySignature", MAX_SIGNATURE_CHARS);

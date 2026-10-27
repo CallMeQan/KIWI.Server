@@ -13,8 +13,11 @@ import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.logging.Logger;
 
 public final class AuthSessionDaoImpl implements AuthSessionDao {
+    private static final Logger logger = Logger.getLogger(
+            AuthSessionDaoImpl.class.getName());
     private static final String INSERT_SQL =
             "INSERT INTO auth_sessions "
                     + "(session_id, user_id, created_at, expires_at, revoked_at) "
@@ -47,6 +50,7 @@ public final class AuthSessionDaoImpl implements AuthSessionDao {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(session.getSessionId(), "sessionId");
         Objects.requireNonNull(session.getExpiresAt(), "expiresAt");
+        logger.fine(() -> "Inserting auth session userId=" + session.getUserId());
 
         Instant createdAt = session.getCreatedAt() == null
                 ? Instant.now()
@@ -74,6 +78,7 @@ public final class AuthSessionDaoImpl implements AuthSessionDao {
     @Override
     public Optional<AuthSession> findById(UUID sessionId) {
         Objects.requireNonNull(sessionId, "sessionId");
+        logger.fine("Finding auth session by ID");
         return database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(FIND_BY_ID_SQL)) {
                 statement.setObject(1, sessionId);
@@ -89,6 +94,7 @@ public final class AuthSessionDaoImpl implements AuthSessionDao {
     @Override
     public Optional<AuthSession> findActive(UUID sessionId, long userId) {
         Objects.requireNonNull(sessionId, "sessionId");
+        logger.fine(() -> "Finding active auth session userId=" + userId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_ACTIVE_SQL)) {
@@ -106,6 +112,7 @@ public final class AuthSessionDaoImpl implements AuthSessionDao {
     @Override
     public int revokeAllActive(long userId, Instant revokedAt) {
         Objects.requireNonNull(revokedAt, "revokedAt");
+        logger.fine(() -> "Revoking all active sessions userId=" + userId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(REVOKE_ALL_ACTIVE_SQL)) {
@@ -120,6 +127,7 @@ public final class AuthSessionDaoImpl implements AuthSessionDao {
     public boolean revoke(UUID sessionId, long userId, Instant revokedAt) {
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(revokedAt, "revokedAt");
+        logger.fine(() -> "Revoking auth session userId=" + userId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(REVOKE_ONE_SQL)) {
                 JdbcUtil.setInstant(statement, 1, revokedAt);
@@ -133,6 +141,7 @@ public final class AuthSessionDaoImpl implements AuthSessionDao {
     @Override
     public int deleteExpired(Instant cutoff) {
         Objects.requireNonNull(cutoff, "cutoff");
+        logger.fine(() -> "Deleting sessions expired before " + cutoff);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(DELETE_EXPIRED_SQL)) {

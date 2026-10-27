@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.Objects;
+import java.util.logging.Logger;
 
 /**
  * Public key bundle routes.
@@ -19,6 +20,7 @@ import java.util.Objects;
  * temporary compatibility alias. Both call the same handler.</p>
  */
 public final class KeyBundleServlet extends BaseServlet {
+    private static final Logger logger = Logger.getLogger(KeyBundleServlet.class.getName());
     private static final String BUNDLE = "bundle";
 
     private final KeyService keyService;
@@ -58,8 +60,10 @@ public final class KeyBundleServlet extends BaseServlet {
             throws Exception {
         requireMethod(req, "PUT");
         KeyBundleRequest body = readJson(req, KeyBundleRequest.class);
-        KeyBundle bundle = keyService.upload(requireUserId(req), body.getIdentityKey(),
+        long userId = requireUserId(req);
+        KeyBundle bundle = keyService.upload(userId, body.getIdentityKey(),
                 body.getSignedPreKey(), body.getPreKeySignature());
+        logger.info(() -> "Key bundle uploaded userId=" + userId);
         writeJson(res, 200, ApiResponse.ok(KeyViewMapper.toResponse(bundle)));
     }
 
@@ -68,6 +72,7 @@ public final class KeyBundleServlet extends BaseServlet {
         requireMethod(req, "GET");
         long userId = parseUserId(rawUserId);
         KeyBundle bundle = keyService.get(userId);
+        logger.fine(() -> "Key bundle fetched targetUserId=" + userId);
         writeJson(res, 200, ApiResponse.ok(KeyViewMapper.toResponse(bundle)));
     }
 

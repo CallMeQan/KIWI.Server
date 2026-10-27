@@ -10,8 +10,11 @@ import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.logging.Logger;
 
 public final class FileAttachmentDaoImpl implements FileAttachmentDao {
+    private static final Logger logger = Logger.getLogger(
+            FileAttachmentDaoImpl.class.getName());
     private static final String INSERT_SQL =
             "INSERT INTO file_attachments (storage_path, ciphertext_size) "
                     + "VALUES (?, ?) "
@@ -35,6 +38,8 @@ public final class FileAttachmentDaoImpl implements FileAttachmentDao {
     @Override
     public FileAttachment insert(FileAttachment attachment) {
         Objects.requireNonNull(attachment, "attachment");
+        logger.fine(() -> "Inserting file metadata size="
+                + attachment.getCiphertextSize());
         return database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(INSERT_SQL)) {
                 statement.setString(1, attachment.getStoragePath());
@@ -46,6 +51,8 @@ public final class FileAttachmentDaoImpl implements FileAttachmentDao {
                     attachment.setFileId(resultSet.getLong("file_id"));
                     attachment.setCreatedAt(JdbcUtil.toInstant(
                             resultSet.getObject("created_at", OffsetDateTime.class)));
+                    logger.fine(() -> "Inserted file metadata fileId="
+                            + attachment.getFileId());
                     return attachment;
                 }
             }
@@ -54,6 +61,7 @@ public final class FileAttachmentDaoImpl implements FileAttachmentDao {
 
     @Override
     public Optional<FileAttachment> findById(long fileId) {
+        logger.fine(() -> "Finding file metadata fileId=" + fileId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_BY_ID_SQL)) {
@@ -69,6 +77,7 @@ public final class FileAttachmentDaoImpl implements FileAttachmentDao {
 
     @Override
     public boolean markDownloaded(long fileId) {
+        logger.fine(() -> "Marking file downloaded fileId=" + fileId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(MARK_DOWNLOADED_SQL)) {
@@ -80,6 +89,7 @@ public final class FileAttachmentDaoImpl implements FileAttachmentDao {
 
     @Override
     public boolean deleteById(long fileId) {
+        logger.fine(() -> "Deleting file metadata fileId=" + fileId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(DELETE_BY_ID_SQL)) {
