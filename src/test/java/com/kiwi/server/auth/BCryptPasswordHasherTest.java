@@ -1,5 +1,6 @@
 package com.kiwi.server.auth;
 
+import com.kiwi.server.auth.services.BCryptPasswordHasher;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;

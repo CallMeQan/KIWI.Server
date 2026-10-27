@@ -1,4 +1,4 @@
-package com.kiwi.server.auth;
+package com.kiwi.server.auth.services;
 
 import org.mindrot.jbcrypt.BCrypt;
 

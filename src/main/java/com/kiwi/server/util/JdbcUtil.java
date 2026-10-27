@@ -1,4 +1,4 @@
-package com.kiwi.server.dao;
+package com.kiwi.server.util;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -10,21 +10,21 @@ import java.time.ZoneOffset;
 /**
  * Shared JDBC mappings for PostgreSQL TIMESTAMPTZ values.
  */
-final class JdbcUtil {
-    static final String UNIQUE_VIOLATION = "23505";
+public final class JdbcUtil {
+    public static final String UNIQUE_VIOLATION = "23505";
 
-    private JdbcUtil() {
+    public JdbcUtil() {
     }
 
-    static Instant toInstant(OffsetDateTime value) {
+    public static Instant toInstant(OffsetDateTime value) {
         return value == null ? null : value.toInstant();
     }
 
-    static OffsetDateTime toOffsetDateTime(Instant value) {
+    public static OffsetDateTime toOffsetDateTime(Instant value) {
         return value == null ? null : OffsetDateTime.ofInstant(value, ZoneOffset.UTC);
     }
 
-    static void setInstant(PreparedStatement statement, int index, Instant value)
+    public static void setInstant(PreparedStatement statement, int index, Instant value)
             throws SQLException {
         if (value == null) {
             statement.setNull(index, Types.TIMESTAMP_WITH_TIMEZONE);

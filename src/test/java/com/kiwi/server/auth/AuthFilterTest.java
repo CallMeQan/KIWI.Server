@@ -1,5 +1,8 @@
 package com.kiwi.server.auth;
 
+import com.kiwi.server.auth.records.AuthenticatedUser;
+import com.kiwi.server.auth.records.LoginResult;
+import com.kiwi.server.auth.records.UserAccount;
 import com.kiwi.server.exception.UnauthorizedException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;

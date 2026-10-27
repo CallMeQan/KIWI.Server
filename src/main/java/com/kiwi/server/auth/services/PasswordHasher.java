@@ -1,4 +1,4 @@
-package com.kiwi.server.auth;
+package com.kiwi.server.auth.services;
 
 public interface PasswordHasher {
     String hash(String rawPassword);

@@ -2,10 +2,10 @@ package com.kiwi.server.dao;
 
 import com.kiwi.server.config.Database;
 import com.kiwi.server.model.Profile;
+import com.kiwi.server.util.JdbcUtil;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Optional;

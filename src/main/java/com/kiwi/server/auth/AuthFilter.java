@@ -1,5 +1,6 @@
 package com.kiwi.server.auth;
 
+import com.kiwi.server.auth.records.AuthenticatedUser;
 import com.kiwi.server.exception.GlobalExceptionHandler;
 import com.kiwi.server.exception.UnauthorizedException;
 import com.kiwi.server.util.HttpUtil;
@@ -61,9 +62,9 @@ public final class AuthFilter implements Filter {
             return;
         }
 
-        req.setAttribute(ATTRIBUTE_USER_ID, user.getUserId());
-        req.setAttribute(ATTRIBUTE_USERNAME, user.getUsername());
-        req.setAttribute(ATTRIBUTE_SESSION_ID, user.getSessionId());
+        req.setAttribute(ATTRIBUTE_USER_ID, user.userId());
+        req.setAttribute(ATTRIBUTE_USERNAME, user.username());
+        req.setAttribute(ATTRIBUTE_SESSION_ID, user.sessionId());
         chain.doFilter(request, response);
     }
 

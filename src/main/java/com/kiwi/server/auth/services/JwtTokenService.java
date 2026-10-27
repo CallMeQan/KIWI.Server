@@ -1,5 +1,6 @@
-package com.kiwi.server.auth;
+package com.kiwi.server.auth.services;
 
+import com.kiwi.server.auth.records.ParsedToken;
 import com.kiwi.server.exception.UnauthorizedException;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;

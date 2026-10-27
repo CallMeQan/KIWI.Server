@@ -1,5 +1,7 @@
 package com.kiwi.server.auth;
 
+import com.kiwi.server.auth.services.JwtTokenService;
+import com.kiwi.server.auth.records.ParsedToken;
 import com.kiwi.server.exception.UnauthorizedException;
 import org.junit.jupiter.api.Test;
 
@@ -27,11 +29,11 @@ class JwtTokenServiceTest {
         String token = tokenService.issue(userId, username, sessionId, issuedAt, expiresAt);
         ParsedToken parsed = tokenService.parse(token);
 
-        assertEquals(userId, parsed.getUserId());
-        assertEquals(username, parsed.getUsername());
-        assertEquals(sessionId, parsed.getSessionId());
-        assertEquals(issuedAt, parsed.getIssuedAt());
-        assertEquals(expiresAt, parsed.getExpiresAt());
+        assertEquals(userId, parsed.userId());
+        assertEquals(username, parsed.username());
+        assertEquals(sessionId, parsed.sessionId());
+        assertEquals(issuedAt, parsed.issuedAt());
+        assertEquals(expiresAt, parsed.expiresAt());
     }
 
     @Test

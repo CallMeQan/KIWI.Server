@@ -2,7 +2,7 @@ package com.kiwi.server.exception;
 
 import com.google.gson.JsonParseException;
 import com.kiwi.server.dto.ApiResponse;
-import com.kiwi.server.view.JsonUtil;
+import com.kiwi.server.util.JsonUtil;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;

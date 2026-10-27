@@ -1,5 +1,11 @@
 package com.kiwi.server.auth;
 
+import com.kiwi.server.auth.records.AuthenticatedUser;
+import com.kiwi.server.auth.records.LoginResult;
+import com.kiwi.server.auth.records.ParsedToken;
+import com.kiwi.server.auth.records.UserAccount;
+import com.kiwi.server.auth.services.PasswordHasher;
+import com.kiwi.server.auth.services.TokenService;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.AuthSessionDao;
 import com.kiwi.server.dao.ProfileDao;
@@ -121,13 +127,13 @@ public final class AuthServiceImpl implements AuthService {
     @Override
     public AuthenticatedUser authenticate(String token) {
         ParsedToken parsed = tokenService.parse(token);
-        sessionDao.findActive(parsed.getSessionId(), parsed.getUserId())
+        sessionDao.findActive(parsed.sessionId(), parsed.userId())
                 .orElseThrow(AuthServiceImpl::authenticationRequired);
-        User user = userDao.findById(parsed.getUserId())
+        User user = userDao.findById(parsed.userId())
                 .filter(candidate -> !candidate.isDeleted())
                 .orElseThrow(AuthServiceImpl::authenticationRequired);
         return new AuthenticatedUser(user.getId(), user.getUsername(),
-                parsed.getSessionId());
+                parsed.sessionId());
     }
 
     @Override

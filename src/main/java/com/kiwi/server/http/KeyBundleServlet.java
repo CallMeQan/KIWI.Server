@@ -1,35 +1,85 @@
 package com.kiwi.server.http;
 
-import com.kiwi.server.config.Database;
+import com.kiwi.server.dto.ApiResponse;
+import com.kiwi.server.dto.KeyBundleRequest;
+import com.kiwi.server.exception.NotFoundException;
+import com.kiwi.server.exception.ValidationException;
+import com.kiwi.server.model.KeyBundle;
+import com.kiwi.server.service.KeyService;
+import com.kiwi.server.view.KeyViewMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-public class KeyBundleServlet extends BaseServlet{
-    private final Database database;
-    public KeyBundleServlet(Database database) {
-        super();
-        this.database = database;
+import java.util.Objects;
+
+/**
+ * Public key bundle routes.
+ *
+ * <p>{@code GET /bundle/{userId}} is canonical; {@code GET /{userId}} is a
+ * temporary compatibility alias. Both call the same handler.</p>
+ */
+public final class KeyBundleServlet extends BaseServlet {
+    private static final String BUNDLE = "bundle";
+
+    private final KeyService keyService;
+
+    public KeyBundleServlet(KeyService keyService) {
+        this.keyService = Objects.requireNonNull(keyService, "keyService");
     }
 
-    /**
-     * @param req
-     * @param res
-     * @throws Exception
-     */
     @Override
-    protected void handleRequest(HttpServletRequest req, HttpServletResponse res) throws Exception {
+    protected void handleRequest(HttpServletRequest req, HttpServletResponse res)
+            throws Exception {
         String path = req.getPathInfo();
-        // resolve /api/bundle
-        if (req.getMethod().equals("PUT") && path.equals("bundle")){
-            // TODO: Check the key valid? Then add to database and return
-            /*
+        if (path == null || path.isEmpty() || "/".equals(path)) {
+            throw new NotFoundException("Not found");
+        }
 
-             */
-        }else if(req.getMethod().equals("GET") && path != null && path.length() > 1){
-            // TODO: return request user's public key
-            // Ex: Alice give GET method to get Bob public key, she call /api/{bob-uuid} then database return the public key
-        }else{
-            res.sendError(405);
+        String[] segments = path.substring(1).split("/", -1);
+        if (segments.length == 1) {
+            if (BUNDLE.equals(segments[0])) {
+                putBundle(req, res);
+            } else {
+                getBundle(req, res, segments[0]);
+            }
+            return;
+        }
+
+        if (segments.length == 2 && BUNDLE.equals(segments[0])
+                && !segments[1].isEmpty()) {
+            getBundle(req, res, segments[1]);
+            return;
+        }
+
+        throw new NotFoundException("Not found");
+    }
+
+    private void putBundle(HttpServletRequest req, HttpServletResponse res)
+            throws Exception {
+        requireMethod(req, "PUT");
+        KeyBundleRequest body = readJson(req, KeyBundleRequest.class);
+        KeyBundle bundle = keyService.upload(requireUserId(req), body.getIdentityKey(),
+                body.getSignedPreKey(), body.getPreKeySignature());
+        writeJson(res, 200, ApiResponse.ok(KeyViewMapper.toResponse(bundle)));
+    }
+
+    private void getBundle(HttpServletRequest req, HttpServletResponse res, String rawUserId)
+            throws Exception {
+        requireMethod(req, "GET");
+        long userId = parseUserId(rawUserId);
+        KeyBundle bundle = keyService.get(userId);
+        writeJson(res, 200, ApiResponse.ok(KeyViewMapper.toResponse(bundle)));
+    }
+
+    private static long parseUserId(String value) {
+        try {
+            long userId = Long.parseLong(value);
+            if (userId <= 0) {
+                throw new NumberFormatException("non-positive");
+            }
+            return userId;
+        } catch (NumberFormatException e) {
+            throw new ValidationException("Invalid user ID");
         }
     }
 }

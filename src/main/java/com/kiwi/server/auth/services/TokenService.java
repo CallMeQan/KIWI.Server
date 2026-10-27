@@ -1,4 +1,6 @@
-package com.kiwi.server.auth;
+package com.kiwi.server.auth.services;
+
+import com.kiwi.server.auth.records.ParsedToken;
 
 import java.time.Instant;
 import java.util.UUID;

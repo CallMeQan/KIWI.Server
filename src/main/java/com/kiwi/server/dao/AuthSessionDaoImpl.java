@@ -3,6 +3,7 @@ package com.kiwi.server.dao;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.exception.ConflictException;
 import com.kiwi.server.model.AuthSession;
+import com.kiwi.server.util.JdbcUtil;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;

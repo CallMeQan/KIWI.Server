@@ -2,6 +2,22 @@
 
 WARNING FOR AI AGENT: THIS FILE IS OUTDATED. ONLY FOR REFERENCE. TAKE schema.sql AS BASE FOR EVERYTHING
 
+**Current-contract corrections (2026-10-27).** The sections below are historical.
+Where they disagree, `schema.sql` and `docs/key-bundle-and-file-attachments-plan.md`
+win:
+
+- The database is PostgreSQL 18, not Oracle.
+- Authentication is implemented and documented in `docs/auth/README.md`.
+- `key_bundles` stores only `identity_key`, `signed_pre_key`, and
+  `pre_key_signature`. There are no one-time pre-keys and no consume endpoint.
+- Key bundle routes are `PUT /api/keys/bundle` and
+  `GET /api/keys/bundle/{userId}`. `GET /api/keys/{userId}` is a temporary alias.
+- `file_attachments` has no `uploader_id`. Uploads are authorized by a
+  single-use delivery token from `POST /api/files/token`; the upload itself is
+  `POST /api/files` with `Authorization: Delivery <token>`.
+- `messages` has no `sender_id` and no `delivered` flag. Delivery state lives in
+  `conversation_members.last_delivered_msg_id`.
+
 ## 1. What This Product Is
 
 The KIWI server is a **blind relay and storage cabinet** for an end-to-end encrypted messaging app. It:
@@ -48,12 +64,12 @@ The server **never** has access to plaintext, private keys, group names, member 
 | Build | **Gradle 8.10**, Groovy DSL |
 | HTTP | **Jetty 12** (`ee10` Servlet environment, Jakarta Servlet 6) |
 | WebSocket | Jetty 12 native WebSocket API (`jetty-websocket-jetty-server`) |
-| JSON | Gson 2.10.1 |
+| JSON | Gson |
 | DB | Oracle SQL via JDBC (`ojdbc11`) |
 | DB access | `PreparedStatement`, hand-written DAO classes (no ORM) |
-| Password hashing | BCrypt (`jbcrypt 0.4`) |
-| Token | JWT (`jjwt 0.12.5`) |
-| Logging | `java.util.logging` |
+| Password hashing | BCrypt |
+| Token | JWT |
+| Logging | SLF4J |
 
 **Jetty 12 package note:** Servlet classes come from `org.eclipse.jetty.ee10.*`; WebSocket from `org.eclipse.jetty.websocket.*`. Do **not** use Jetty 11 `org.eclipse.jetty.servlet.*`.
 

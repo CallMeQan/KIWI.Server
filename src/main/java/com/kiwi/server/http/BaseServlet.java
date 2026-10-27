@@ -1,12 +1,14 @@
 package com.kiwi.server.http;
 
 import com.google.gson.JsonParseException;
+import com.kiwi.server.auth.AuthFilter;
 import com.kiwi.server.dto.ApiResponse;
 import com.kiwi.server.exception.GlobalExceptionHandler;
 import com.kiwi.server.exception.MethodNotAllowedException;
 import com.kiwi.server.exception.PayloadTooLargeException;
+import com.kiwi.server.exception.UnauthorizedException;
 import com.kiwi.server.exception.ValidationException;
-import com.kiwi.server.view.JsonUtil;
+import com.kiwi.server.util.JsonUtil;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -71,5 +73,16 @@ public abstract class BaseServlet extends HttpServlet {
         if (!method.equalsIgnoreCase(req.getMethod())) {
             throw new MethodNotAllowedException(method);
         }
+    }
+
+    /**
+     * Returns the authenticated user ID set by {@link AuthFilter}.
+     */
+    protected static long requireUserId(HttpServletRequest req) {
+        Object value = req.getAttribute(AuthFilter.ATTRIBUTE_USER_ID);
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        throw new UnauthorizedException("Authentication required");
     }
 }

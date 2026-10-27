@@ -3,12 +3,14 @@ package com.kiwi.server;
 import com.kiwi.server.auth.AuthFilter;
 import com.kiwi.server.auth.AuthService;
 import com.kiwi.server.auth.AuthServiceImpl;
-import com.kiwi.server.auth.BCryptPasswordHasher;
-import com.kiwi.server.auth.JwtTokenService;
+import com.kiwi.server.auth.services.BCryptPasswordHasher;
+import com.kiwi.server.auth.services.JwtTokenService;
 import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.AuthSessionDao;
 import com.kiwi.server.dao.AuthSessionDaoImpl;
+import com.kiwi.server.dao.KeyBundleDao;
+import com.kiwi.server.dao.KeyBundleDaoImpl;
 import com.kiwi.server.dao.ProfileDao;
 import com.kiwi.server.dao.ProfileDaoImpl;
 import com.kiwi.server.dao.UserDao;
@@ -17,6 +19,8 @@ import com.kiwi.server.http.AuthServlet;
 import com.kiwi.server.http.HealthServlet;
 import com.kiwi.server.http.KeyBundleServlet;
 import com.kiwi.server.http.NotFoundServlet;
+import com.kiwi.server.service.KeyService;
+import com.kiwi.server.service.KeyServiceImpl;
 import jakarta.servlet.DispatcherType;
 import org.eclipse.jetty.ee10.servlet.FilterHolder;
 import org.eclipse.jetty.ee10.servlet.ServletContextHandler;
@@ -47,7 +51,7 @@ public final class Main {
         this.database = database;
 
         try {
-            Files.createDirectories(config.getUploadDir());
+            Files.createDirectories(config.getUploadDir().resolve("files"));
         } catch (IOException e) {
             throw new IllegalStateException("Could not create upload directory: "
                     + config.getUploadDir(), e);
@@ -61,19 +65,17 @@ public final class Main {
         UserDao userDao = new UserDaoImpl(database);
         ProfileDao profileDao = new ProfileDaoImpl(database);
         AuthSessionDao sessionDao = new AuthSessionDaoImpl(database);
+        KeyBundleDao keyBundleDao = new KeyBundleDaoImpl(database);
         AuthService authService = new AuthServiceImpl(database, userDao, profileDao,
                 sessionDao, new BCryptPasswordHasher(),
                 new JwtTokenService(config.getJwtSecret(), JWT_ISSUER),
                 config.getTokenTtlMinutes());
+        KeyService keyService = new KeyServiceImpl(keyBundleDao);
 
         context.addFilter(new FilterHolder(new AuthFilter(authService)), "/api/*",
                 EnumSet.of(DispatcherType.REQUEST));
 
         context.addServlet(new ServletHolder(new HealthServlet()), "/api/health");
-
-        // Key bundle: PUT /api/keys/bundle, GET /api/keys/:userId
-        context.addServlet(new ServletHolder(new KeyBundleServlet(database)), "/api/keys/*");
-
         /*
         Auth:
         - POST /api/auth/register,
@@ -84,6 +86,11 @@ public final class Main {
         If user forget password = lost account forever, true E2EE server blind
          */
         context.addServlet(new ServletHolder(new AuthServlet(authService)), "/api/auth/*");
+
+        // Key bundle: PUT /api/keys/bundle, GET /api/keys/bundle/:userId
+        // Compatibility alias: GET /api/keys/:userId
+        context.addServlet(new ServletHolder(new KeyBundleServlet(keyService)), "/api/keys/*");
+
 
         /*
         TODO: Add websocket feature

@@ -18,6 +18,12 @@ public final class AppConfig {
     public static final long DEFAULT_TOKEN_TTL_MIN = 1440L;
     public static final int MIN_JWT_SECRET_BYTES = 32;
 
+    /**
+     * Hard cap for an uploaded file ciphertext. Must match
+     * {@code ck_file_size_max} in {@code schema.sql} (25 MiB).
+     */
+    public static final long MAX_FILE_BYTES = 26_214_400L;
+
     private final int port;
     private final String dbUrl;
     private final String dbUser;

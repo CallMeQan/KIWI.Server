@@ -48,3 +48,5 @@ bin/
 .env.dev
 .env.local
 .env.production
+
+# Project files

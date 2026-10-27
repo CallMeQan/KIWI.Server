@@ -2,10 +2,10 @@ package com.kiwi.server;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.kiwi.server.auth.JwtTokenService;
+import com.kiwi.server.auth.services.JwtTokenService;
 import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
-import com.kiwi.server.view.JsonUtil;
+import com.kiwi.server.util.JsonUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
