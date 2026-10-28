@@ -129,6 +129,24 @@ class DeliveryTokenDaoIntegrationTest {
         assertEquals(1, countRows(active));
     }
 
+    @Test
+    void tokenAndFileTablesHaveNoUploaderAttribution() {
+        long count = database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT count(*) FROM information_schema.columns "
+                            + "WHERE table_schema = current_schema() "
+                            + "AND ((table_name = 'delivery_tokens' AND column_name = 'user_id') "
+                            + "OR (table_name = 'file_attachments' AND column_name = 'uploader_id'))")) {
+                try (var resultSet = statement.executeQuery()) {
+                    resultSet.next();
+                    return resultSet.getLong(1);
+                }
+            }
+        });
+
+        assertEquals(0L, count);
+    }
+
     private String insertToken(Instant issuedAt, Instant expiresAt) {
         String rawToken = UUID.randomUUID().toString().replace("-", "");
         String hash = TokenHasher.hash(rawToken);
