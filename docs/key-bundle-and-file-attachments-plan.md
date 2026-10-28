@@ -1,7 +1,7 @@
 # KIWI Server — Key Bundles and File Attachments Plan
 
 **Date:** 2026-10-27
-**Status:** Stages 0–2 implemented. Stages 3–5 pending.
+**Status:** Implemented. Stages 0–5 complete.
 **Last verified:** 2026-10-28
 **Scope:** Public key bundle upload/fetch and encrypted file attachment upload/download.
 **Base contract:** `src/main/resources/schema.sql` is the source of truth. `MVP.md` and `docs/rebuild-stage-plan.md` are stale where they describe Oracle, one-time pre-keys, or `uploader_id`.
@@ -14,13 +14,12 @@ Verified in the repository on 2026-10-28:
 
 - Build: Java 21, Gradle, Jetty 12 `ee10`, Gson, PostgreSQL JDBC, SLF4J with Logback.
 - Authentication is implemented and documented in `docs/auth/README.md`.
-- `AuthFilter` protects every `/api/*` route except `OPTIONS`, `/api/health`, `/api/auth/register`, and `/api/auth/login`. The `POST /api/files` exception is not wired yet (Stage 3).
-- `Main` wires the auth DAOs, `AuthService`, `AuthFilter`, and `AuthServlet`.
-- **Stage 0 is complete:** this document, the corrected auth README, `MVP.md` corrections, and the canonical key route decision are in place. `schema.sql` is unchanged.
-- **Stage 1 is complete:** `KeyBundle`, `KeyBundleDao`/`Impl`, `KeyValidator`, `KeyService`/`Impl`, request/response DTOs, the view mapper, and `KeyBundleServlet` are implemented and wired in `Main`.
-- **Stage 2 is complete at the service layer:** `FileAttachment`, `FileAttachmentDao`/`Impl`, `FileUtil`, and `FileService`/`Impl` exist with unit and PostgreSQL integration tests. `Main` creates `<KIWI_UPLOAD_DIR>/files` but does not yet wire `FileService`.
-- **Stages 3–5 are not implemented:** there is no delivery-token DAO/service, no `POST /api/files/token`, no `FileServlet`, and no `docs/key-bundle-and-file-attachments.md`.
-- `schema.sql` already contains `key_bundles`, `file_attachments`, and `delivery_tokens`.
+- `AuthFilter` protects every `/api/*` route except `OPTIONS`, `/api/health`, `/api/auth/register`, `/api/auth/login`, and exactly `POST /api/files`.
+- `Main` wires the auth DAOs, `AuthService`, `AuthFilter`, `AuthServlet`, the key bundle stack, the file storage stack, and the delivery-token service.
+- **Stages 0–5 are complete:** contract documentation, key bundles, file storage core, delivery tokens, upload/download HTTP endpoints, hardening, docs, and the PostgreSQL acceptance run.
+- `schema.sql` is unchanged. `key_bundles`, `file_attachments`, and `delivery_tokens` are used as-is.
+- The feature README is `docs/key-bundle-and-file-attachments.md`.
+- Automatic orphan-file deletion is intentionally not enabled. Manual cleanup SQL and the token cleanup schedule are documented.
 - The full test suite passes against PostgreSQL when `KIWI_TEST_DB_*` values are set.
 
 ---
@@ -841,9 +840,9 @@ Implementation progress:
 - [x] Stage 0 — Contract cleanup and scaffolding
 - [x] Stage 1 — Key bundles
 - [x] Stage 2 — File storage core
-- [ ] Stage 3 — Delivery tokens
-- [ ] Stage 4 — File HTTP endpoints
-- [ ] Stage 5 — Hardening, cleanup, and documentation
+- [x] Stage 3 — Delivery tokens
+- [x] Stage 4 — File HTTP endpoints
+- [x] Stage 5 — Hardening, cleanup, and documentation
 
 ### Stage 0 — Contract cleanup and scaffolding
 

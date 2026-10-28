@@ -236,9 +236,9 @@ Public:
 - `POST /api/auth/register`
 - `POST /api/auth/login`
 - `OPTIONS` requests pass the filter, but CORS headers are not emitted yet
-- `POST /api/files` — authenticated by a single-use `Authorization: Delivery
+- `POST /api/files` - authenticated by a single-use `Authorization: Delivery
   <token>` header instead of a JWT. See
-  `docs/key-bundle-and-file-attachments-plan.md`.
+  `docs/key-bundle-and-file-attachments.md`.
 
 Protected:
 
@@ -594,7 +594,7 @@ Not implemented in this scope:
 - Account deletion and username reuse after soft delete
 - Login rate limiting and lockout
 - Sealed-sender message delivery tokens (`delivery_tokens` is used only for
-  file uploads; see `docs/key-bundle-and-file-attachments-plan.md`)
+  file uploads; see `docs/key-bundle-and-file-attachments.md`)
 - WebSocket authentication
 - CORS headers; `OPTIONS` passes the filter, but no CORS response is emitted
 - Server-side message or file content crypto
