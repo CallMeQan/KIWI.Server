@@ -174,8 +174,7 @@ class FileHttpIntegrationTest {
                 download.headers().firstValue("Content-Disposition").orElse(null));
         assertArrayEquals(original, download.body());
 
-        assertNotNull(fileAttachmentDao.findById(fileId).orElseThrow()
-                .getLastDownloadedAt());
+        assertNotNull(waitForDownloaded(fileId).getLastDownloadedAt());
     }
 
     @Test
@@ -357,8 +356,19 @@ class FileHttpIntegrationTest {
         }
     }
 
-    private Instant usedAt(String hash) {
-        return database.withConnection(connection -> {
+    private FileAttachment waitForDownloaded(long fileId) throws InterruptedException {
+        FileAttachment row = null;
+        for (int i = 0; i < 100; i++) {
+            row = fileAttachmentDao.findById(fileId).orElseThrow();
+            if (row.getLastDownloadedAt() != null) {
+                return row;
+            }
+            Thread.sleep(20L);
+        }
+        return row;
+    }
+
+    private Instant usedAt(String hash) {        return database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(
                     "SELECT used_at FROM delivery_tokens WHERE token_hash = ?")) {
                 statement.setString(1, hash);
