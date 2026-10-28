@@ -15,14 +15,15 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.Objects;
 import java.util.UUID;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * API routes for credentials and the current session. Expected failures are
  * converted to the standard JSON envelope by {@link BaseServlet}.
  */
 public final class AuthServlet extends BaseServlet {
-    private static final Logger logger = Logger.getLogger(AuthServlet.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(AuthServlet.class);
     private static final String REGISTER_PATH = "/register";
     private static final String LOGIN_PATH = "/login";
     private static final String LOGOUT_PATH = "/logout";
@@ -42,7 +43,7 @@ public final class AuthServlet extends BaseServlet {
             throw new NotFoundException("Not found");
         }
 
-        logger.fine(() -> "Auth route " + req.getMethod() + " " + path);
+        logger.debug("Auth route {} {}", req.getMethod(), path);
         switch (path) {
             case REGISTER_PATH -> register(req, res);
             case LOGIN_PATH -> login(req, res);
@@ -56,7 +57,7 @@ public final class AuthServlet extends BaseServlet {
         requireMethod(req, "POST");
         RegisterRequest body = readJson(req, RegisterRequest.class);
         UserAccount account = authService.register(body.getUsername(), body.getPassword());
-        logger.info(() -> "Registered userId=" + account.user().getId());
+        logger.info("Registered userId={}", account.user().getId());
         writeJson(res, 201, ApiResponse.ok(AuthViewMapper.toUserResponse(account)));
     }
 
@@ -64,7 +65,7 @@ public final class AuthServlet extends BaseServlet {
         requireMethod(req, "POST");
         LoginRequest body = readJson(req, LoginRequest.class);
         LoginResult result = authService.login(body.getUsername(), body.getPassword());
-        logger.info(() -> "Login succeeded userId=" + result.user().getId());
+        logger.info("Login succeeded userId={}", result.user().getId());
         writeJson(res, 200, ApiResponse.ok(AuthViewMapper.toAuthResponse(result)));
     }
 
@@ -76,7 +77,7 @@ public final class AuthServlet extends BaseServlet {
             throw new UnauthorizedException("Authentication required");
         }
         authService.logout(userId, sessionId);
-        logger.info(() -> "Logout userId=" + userId);
+        logger.info("Logout userId={}", userId);
         writeJson(res, 200, ApiResponse.ok(null));
     }
 

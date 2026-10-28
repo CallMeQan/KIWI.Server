@@ -11,10 +11,11 @@ import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class UserDaoImpl implements UserDao {
-    private static final Logger logger = Logger.getLogger(UserDaoImpl.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(UserDaoImpl.class);
     private static final String INSERT_SQL =
             "INSERT INTO users (username, password_hash) VALUES (?, ?) "
                     + "RETURNING id, created_at";
@@ -39,7 +40,7 @@ public final class UserDaoImpl implements UserDao {
     @Override
     public User insert(User user) {
         Objects.requireNonNull(user, "user");
-        logger.fine("Inserting user row");
+        logger.debug("Inserting user row");
         return database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(INSERT_SQL)) {
                 statement.setString(1, user.getUsername());
@@ -51,7 +52,7 @@ public final class UserDaoImpl implements UserDao {
                     user.setId(resultSet.getLong("id"));
                     user.setCreatedAt(JdbcUtil.toInstant(
                             resultSet.getObject("created_at", OffsetDateTime.class)));
-                    logger.fine(() -> "Inserted user userId=" + user.getId());
+                    logger.debug("Inserted user userId={}", user.getId());
                     return user;
                 }
             } catch (SQLException e) {
@@ -65,7 +66,7 @@ public final class UserDaoImpl implements UserDao {
 
     @Override
     public Optional<User> findById(long userId) {
-        logger.fine(() -> "Finding user userId=" + userId);
+        logger.debug("Finding user userId={}", userId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(FIND_BY_ID_SQL)) {
                 statement.setLong(1, userId);
@@ -81,7 +82,7 @@ public final class UserDaoImpl implements UserDao {
     @Override
     public Optional<User> findByUsername(String username) {
         Objects.requireNonNull(username, "username");
-        logger.fine("Finding user by username");
+        logger.debug("Finding user by username");
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_BY_USERNAME_SQL)) {
@@ -98,7 +99,7 @@ public final class UserDaoImpl implements UserDao {
     @Override
     public boolean existsByUsername(String username) {
         Objects.requireNonNull(username, "username");
-        logger.fine("Checking username existence");
+        logger.debug("Checking username existence");
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(EXISTS_BY_USERNAME_SQL)) {
@@ -112,7 +113,7 @@ public final class UserDaoImpl implements UserDao {
 
     @Override
     public Optional<User> lockById(long userId) {
-        logger.fine(() -> "Locking user row userId=" + userId);
+        logger.debug("Locking user row userId={}", userId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(LOCK_BY_ID_SQL)) {
                 statement.setLong(1, userId);

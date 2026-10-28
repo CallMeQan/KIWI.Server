@@ -9,13 +9,14 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Safe filesystem helpers for opaque file blobs.
  */
 public final class FileUtil {
-    private static final Logger logger = Logger.getLogger(FileUtil.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(FileUtil.class);
     private static final int BUFFER_SIZE = 64 * 1024;
 
     private FileUtil() {
@@ -82,7 +83,7 @@ public final class FileUtil {
         try {
             Files.deleteIfExists(path);
         } catch (IOException ignored) {
-            logger.warning("Could not delete a temporary or compensated file");
+            logger.warn("Could not delete a temporary or compensated file");
         }
     }
 
@@ -104,13 +105,12 @@ public final class FileUtil {
         while ((read = in.read(buffer)) != -1) {
             total += read;
             if (total > maxBytes) {
-                logger.fine("File stream exceeded limit bytes=" + total
-                        + " max=" + maxBytes);
+                logger.debug("File stream exceeded limit bytes={} max={}", total, maxBytes);
                 throw new PayloadTooLargeException("File is too large");
             }
             out.write(buffer, 0, read);
         }
-        logger.fine("File stream copied bytes=" + total);
+        logger.debug("File stream copied bytes={}", total);
         return total;
     }
 }

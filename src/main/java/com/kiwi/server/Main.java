@@ -7,7 +7,6 @@ import com.kiwi.server.auth.services.BCryptPasswordHasher;
 import com.kiwi.server.auth.services.JwtTokenService;
 import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
-import com.kiwi.server.config.LoggingConfig;
 import com.kiwi.server.dao.AuthSessionDao;
 import com.kiwi.server.dao.AuthSessionDaoImpl;
 import com.kiwi.server.dao.KeyBundleDao;
@@ -32,11 +31,11 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.util.EnumSet;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class Main {
-    private static final Logger logger = Logger.getLogger(Main.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(Main.class);
     private static final String JWT_ISSUER = "kiwi-server";
 
     private final AppConfig config;
@@ -53,7 +52,7 @@ public final class Main {
 
         try {
             Files.createDirectories(config.getUploadDir().resolve("files"));
-            logger.info(() -> "Upload directory ready: " + config.getUploadDir());
+            logger.info("Upload directory ready: {}", config.getUploadDir());
         } catch (IOException e) {
             throw new IllegalStateException("Could not create upload directory: "
                     + config.getUploadDir(), e);
@@ -126,7 +125,7 @@ public final class Main {
     public void start() throws Exception {
         server.start();
         URI uri = server.getURI();
-        logger.info("Server listening on " + uri);
+        logger.info("Server listening on {}", uri);
         logger.info("Database access configured");
     }
 
@@ -151,14 +150,13 @@ public final class Main {
     }
 
     public static void main(String[] args) {
-        LoggingConfig.configure();
         logger.info("Starting KIWI server");
 
         AppConfig config;
         try {
             config = AppConfig.fromEnv();
         } catch (IllegalStateException | IllegalArgumentException e) {
-            logger.log(Level.SEVERE, e.getMessage());
+            logger.error("{}", e.getMessage());
             System.exit(1);
             return;
         }
@@ -171,13 +169,13 @@ public final class Main {
             Thread.currentThread().interrupt();
             logger.info("Server interrupted");
         } catch (Exception e) {
-            logger.log(Level.SEVERE, "Server failed", e);
+            logger.error("Server failed", e);
             System.exit(1);
         } finally {
             try {
                 app.stop();
             } catch (Exception e) {
-                logger.log(Level.SEVERE, "Failed to stop server cleanly", e);
+                logger.error("Failed to stop server cleanly", e);
             }
         }
     }

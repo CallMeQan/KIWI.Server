@@ -40,8 +40,9 @@ dependencies {
     // PostgresSQL JDBC. The driver is loaded once at boot.
     implementation 'org.postgresql:postgresql:42.7.14'
 
-    // Route Jetty/application logging into java.util.logging.
-    implementation 'org.slf4j:slf4j-jdk14:2.0.17'
+    // Logging: SLF4J API with a Logback console backend.
+    implementation 'org.slf4j:slf4j-api:2.0.17'
+    runtimeOnly 'ch.qos.logback:logback-classic:1.6.3'
 
     testImplementation platform('org.junit:junit-bom:5.10.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'

@@ -2,13 +2,14 @@ package com.kiwi.server.util;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * HTTP header helpers shared by the auth filter and servlets.
  */
 public final class HttpUtil {
-    private static final Logger logger = Logger.getLogger(HttpUtil.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(HttpUtil.class);
     private static final String BEARER = "Bearer";
 
     private HttpUtil() {
@@ -21,26 +22,26 @@ public final class HttpUtil {
     public static String extractBearerToken(HttpServletRequest request) {
         String header = request.getHeader("Authorization");
         if (header == null) {
-            logger.fine("Authorization header is absent");
+            logger.debug("Authorization header is absent");
             return null;
         }
 
         String value = header.trim();
         if (value.length() <= BEARER.length()
                 || !value.regionMatches(true, 0, BEARER, 0, BEARER.length())) {
-            logger.fine("Authorization header is not a bearer token");
+            logger.debug("Authorization header is not a bearer token");
             return null;
         }
 
         String rest = value.substring(BEARER.length());
         if (rest.isEmpty() || !Character.isWhitespace(rest.charAt(0))) {
-            logger.fine("Authorization bearer value is malformed");
+            logger.debug("Authorization bearer value is malformed");
             return null;
         }
 
         String token = rest.trim();
         if (token.isEmpty()) {
-            logger.fine("Authorization bearer value is empty");
+            logger.debug("Authorization bearer value is empty");
             return null;
         }
         return token;

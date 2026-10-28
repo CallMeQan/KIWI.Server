@@ -3,14 +3,15 @@ package com.kiwi.server.auth;
 import com.kiwi.server.exception.ValidationException;
 
 import java.nio.charset.StandardCharsets;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Registration and login input rules. Login deliberately does not validate
  * format: every bad credential must return the same 401 response.
  */
 public final class AuthValidator {
-    private static final Logger logger = Logger.getLogger(AuthValidator.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(AuthValidator.class);
 
     public static final int MIN_USERNAME_LENGTH = 3;
     public static final int MAX_USERNAME_LENGTH = 100;
@@ -21,7 +22,7 @@ public final class AuthValidator {
     }
 
     public static String requireValidUsername(String rawUsername) {
-        logger.fine("Validating username");
+        logger.debug("Validating username");
         if (rawUsername == null) {
             throw new ValidationException("Username is required");
         }
@@ -38,7 +39,7 @@ public final class AuthValidator {
     }
 
     public static void requireValidPassword(String password) {
-        logger.fine("Validating password");
+        logger.debug("Validating password");
         if (password == null) {
             throw new ValidationException("Password is required");
         }

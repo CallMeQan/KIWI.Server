@@ -11,7 +11,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.Objects;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Public key bundle routes.
@@ -20,7 +21,7 @@ import java.util.logging.Logger;
  * temporary compatibility alias. Both call the same handler.</p>
  */
 public final class KeyBundleServlet extends BaseServlet {
-    private static final Logger logger = Logger.getLogger(KeyBundleServlet.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(KeyBundleServlet.class);
     private static final String BUNDLE = "bundle";
 
     private final KeyService keyService;
@@ -63,7 +64,7 @@ public final class KeyBundleServlet extends BaseServlet {
         long userId = requireUserId(req);
         KeyBundle bundle = keyService.upload(userId, body.getIdentityKey(),
                 body.getSignedPreKey(), body.getPreKeySignature());
-        logger.info(() -> "Key bundle uploaded userId=" + userId);
+        logger.info("Key bundle uploaded userId={}", userId);
         writeJson(res, 200, ApiResponse.ok(KeyViewMapper.toResponse(bundle)));
     }
 
@@ -72,7 +73,7 @@ public final class KeyBundleServlet extends BaseServlet {
         requireMethod(req, "GET");
         long userId = parseUserId(rawUserId);
         KeyBundle bundle = keyService.get(userId);
-        logger.fine(() -> "Key bundle fetched targetUserId=" + userId);
+        logger.debug("Key bundle fetched targetUserId={}", userId);
         writeJson(res, 200, ApiResponse.ok(KeyViewMapper.toResponse(bundle)));
     }
 

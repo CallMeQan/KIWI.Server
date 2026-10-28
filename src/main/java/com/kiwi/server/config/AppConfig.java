@@ -9,10 +9,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class AppConfig {
-    private static final Logger logger = Logger.getLogger(AppConfig.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(AppConfig.class);
     public static final int DEFAULT_PORT = 8080;
     public static final String DEFAULT_DB_URL = "jdbc:postgresql://localhost:5432/mydb";
     public static final String DEFAULT_DB_USER = "postgres";
@@ -44,9 +45,8 @@ public final class AppConfig {
         this.uploadDir = uploadDir;
         this.tokenTtlMinutes = tokenTtlMinutes;
         validate();
-        logger.fine(() -> "Configuration loaded: port=" + port
-                + ", uploadDir=" + uploadDir
-                + ", tokenTtlMinutes=" + tokenTtlMinutes);
+        logger.debug("Configuration loaded: port={}, uploadDir={}, tokenTtlMinutes={}",
+                port, uploadDir, tokenTtlMinutes);
     }
 
     /**

@@ -13,14 +13,15 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * HS256 JWT implementation. The token carries the server-side session UUID
  * in the "sid" claim; signature, issuer, and expiry are always verified.
  */
 public final class JwtTokenService implements TokenService {
-    private static final Logger logger = Logger.getLogger(JwtTokenService.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(JwtTokenService.class);
     private static final String CLAIM_USERNAME = "username";
     private static final String CLAIM_SESSION_ID = "sid";
     private static final int MIN_SECRET_BYTES = 32;
@@ -58,7 +59,7 @@ public final class JwtTokenService implements TokenService {
             throw new IllegalArgumentException("Token expiry must be after issue time");
         }
 
-        logger.fine(() -> "Issuing JWT userId=" + userId + " expiresAt=" + expiresAt);
+        logger.debug("Issuing JWT userId={} expiresAt={}", userId, expiresAt);
         return Jwts.builder()
                 .issuer(issuer)
                 .subject(Long.toString(userId))
@@ -73,7 +74,7 @@ public final class JwtTokenService implements TokenService {
     @Override
     public ParsedToken parse(String token) {
         if (token == null || token.isBlank()) {
-            logger.fine("JWT rejected: empty token");
+            logger.debug("JWT rejected: empty token");
             throw invalidToken();
         }
 
@@ -106,7 +107,7 @@ public final class JwtTokenService implements TokenService {
             return new ParsedToken(userId, username, sessionUuid,
                     issuedAt.toInstant(), expiresAt.toInstant());
         } catch (JwtException | IllegalArgumentException e) {
-            logger.fine(() -> "JWT rejected: " + e.getClass().getSimpleName());
+            logger.debug("JWT rejected: {}", e.getClass().getSimpleName());
             throw invalidToken();
         }
     }

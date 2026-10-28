@@ -80,13 +80,13 @@ Authorization: Bearer <jwt>
 
 ### 3.1 Endpoints
 
-| Method | Path | Auth | Success | Purpose |
-|---|---|---:|---:|---|
-| `POST` | `/api/auth/register` | No | `201` | Create account and empty profile |
-| `POST` | `/api/auth/login` | No | `200` | Verify password, revoke old sessions, issue JWT |
-| `POST` | `/api/auth/logout` | Yes | `200` | Revoke the current session |
-| `GET` | `/api/auth/me` | Yes | `200` | Return the authenticated user and profile |
-| `GET` | `/api/health` | No | `200` | Existing liveness endpoint |
+| Method | Path                 | Auth | Success | Purpose                                         |
+|--------|----------------------|-----:|--------:|-------------------------------------------------|
+| `POST` | `/api/auth/register` |   No |   `201` | Create account and empty profile                |
+| `POST` | `/api/auth/login`    |   No |   `200` | Verify password, revoke old sessions, issue JWT |
+| `POST` | `/api/auth/logout`   |  Yes |   `200` | Revoke the current session                      |
+| `GET`  | `/api/auth/me`       |  Yes |   `200` | Return the authenticated user and profile       |
+| `GET`  | `/api/health`        |   No |   `200` | Existing liveness endpoint                      |
 
 ### 3.2 Register
 
@@ -182,13 +182,13 @@ Authorization: Bearer <jwt>
 
 ### 3.6 Error statuses
 
-| Status | Case |
-|---:|---|
-| `400` | Missing fields, malformed JSON, invalid username or password format |
-| `401` | Missing, malformed, expired, tampered, revoked, or orphaned token; bad credentials |
-| `405` | Wrong HTTP method for the route |
-| `409` | Duplicate username |
-| `500` | Unexpected failure; generic message only |
+| Status | Case                                                                               |
+|-------:|------------------------------------------------------------------------------------|
+|  `400` | Missing fields, malformed JSON, invalid username or password format                |
+|  `401` | Missing, malformed, expired, tampered, revoked, or orphaned token; bad credentials |
+|  `405` | Wrong HTTP method for the route                                                    |
+|  `409` | Duplicate username                                                                 |
+|  `500` | Unexpected failure; generic message only                                           |
 
 `UnauthorizedException` already causes `GlobalExceptionHandler` to add `WWW-Authenticate: Bearer`.
 
@@ -579,20 +579,20 @@ Unknown `/api/*` routes therefore return `401` without a token and `404` with a 
 
 ## 9. Test Matrix
 
-| Area | No DB | PostgreSQL | Notes |
-|---|---:|---:|---|
-| Config parsing | Yes | No | Missing/short secret, explicit map, PostgreSQL defaults |
-| Username/password validation | Yes | No | Trim, length, control chars, 72-byte cap |
-| BCrypt hash/verify | Yes | No | Cost 12, wrong password, long password |
-| JWT issue/parse | Yes | No | Valid, expired, tampered, wrong secret, wrong issuer |
-| Register transaction | No | Yes | User + profile together, rollback on failure |
-| Duplicate username | No | Yes | Exact case returns `409`; case variants are allowed |
-| Login and session insert | No | Yes | One active row |
-| Session revocation | No | Yes | Logout and second-login revoke |
-| Auth filter | Yes, fake service | Yes | Missing, malformed, expired, revoked |
-| HTTP endpoints | No | Yes | Full register -> login -> me -> logout flow |
-| Concurrent login | No | Yes | Two logins leave one active session |
-| Security scan | Yes | No | No hash/token serialization or logging |
+| Area                         |             No DB | PostgreSQL | Notes                                                   |
+|------------------------------|------------------:|-----------:|---------------------------------------------------------|
+| Config parsing               |               Yes |         No | Missing/short secret, explicit map, PostgreSQL defaults |
+| Username/password validation |               Yes |         No | Trim, length, control chars, 72-byte cap                |
+| BCrypt hash/verify           |               Yes |         No | Cost 12, wrong password, long password                  |
+| JWT issue/parse              |               Yes |         No | Valid, expired, tampered, wrong secret, wrong issuer    |
+| Register transaction         |                No |        Yes | User + profile together, rollback on failure            |
+| Duplicate username           |                No |        Yes | Exact case returns `409`; case variants are allowed     |
+| Login and session insert     |                No |        Yes | One active row                                          |
+| Session revocation           |                No |        Yes | Logout and second-login revoke                          |
+| Auth filter                  | Yes, fake service |        Yes | Missing, malformed, expired, revoked                    |
+| HTTP endpoints               |                No |        Yes | Full register -> login -> me -> logout flow             |
+| Concurrent login             |                No |        Yes | Two logins leave one active session                     |
+| Security scan                |               Yes |         No | No hash/token serialization or logging                  |
 
 Integration tests read:
 
@@ -662,20 +662,20 @@ curl.exe -i -X POST http://localhost:8080/api/auth/logout `
 
 ## 12. Risks and Mitigations
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| Schema header requires session revocation but no table exists | Auth cannot meet its own contract | Add `auth_sessions` before the first schema apply |
-| Two logins race and leave two active sessions | Single-session rule breaks | Lock the user row in the login transaction; unique partial index as a second guard |
-| BCrypt silently truncates long passwords | Two different passwords can authenticate | Reject passwords over 72 UTF-8 bytes |
-| Case-sensitive usernames surprise users | `Alice` and `alice` are separate accounts | Document it; change the schema before launch if case-insensitive names are required |
-| `AppConfig` still defaults to Oracle | Startup fails or connects to the wrong database | Fix defaults and comments in Stage 0 |
-| `.env.example` secret is too short | Server refuses to boot | Replace the placeholder with a 32+ byte fake value |
-| Config tests read the real `.env` | Tests cannot simulate missing secrets; current suite fails | Add `AppConfig.from(Map)` and pass explicit maps in tests |
-| Auth filter breaks the existing unknown-route test | Test failure | Update the expectation to `401` unauthenticated and test `404` with a valid token |
-| Per-request session lookup adds database load | Higher latency under load | Accept for MVP; add a short-lived cache only if measurements require it |
-| No login throttle | Brute-force risk | Document as a known gap; add per-IP/per-username throttling before production |
-| Soft-deleted usernames stay reserved | Users cannot reuse names | Accept for MVP; a partial unique index is a later schema change |
-| JWT in a future WebSocket query string leaks via logs | Credential theft | Never log query strings; redact tokens |
+| Risk                                                          | Impact                                                     | Mitigation                                                                          |
+|---------------------------------------------------------------|------------------------------------------------------------|-------------------------------------------------------------------------------------|
+| Schema header requires session revocation but no table exists | Auth cannot meet its own contract                          | Add `auth_sessions` before the first schema apply                                   |
+| Two logins race and leave two active sessions                 | Single-session rule breaks                                 | Lock the user row in the login transaction; unique partial index as a second guard  |
+| BCrypt silently truncates long passwords                      | Two different passwords can authenticate                   | Reject passwords over 72 UTF-8 bytes                                                |
+| Case-sensitive usernames surprise users                       | `Alice` and `alice` are separate accounts                  | Document it; change the schema before launch if case-insensitive names are required |
+| `AppConfig` still defaults to Oracle                          | Startup fails or connects to the wrong database            | Fix defaults and comments in Stage 0                                                |
+| `.env.example` secret is too short                            | Server refuses to boot                                     | Replace the placeholder with a 32+ byte fake value                                  |
+| Config tests read the real `.env`                             | Tests cannot simulate missing secrets; current suite fails | Add `AppConfig.from(Map)` and pass explicit maps in tests                           |
+| Auth filter breaks the existing unknown-route test            | Test failure                                               | Update the expectation to `401` unauthenticated and test `404` with a valid token   |
+| Per-request session lookup adds database load                 | Higher latency under load                                  | Accept for MVP; add a short-lived cache only if measurements require it             |
+| No login throttle                                             | Brute-force risk                                           | Document as a known gap; add per-IP/per-username throttling before production       |
+| Soft-deleted usernames stay reserved                          | Users cannot reuse names                                   | Accept for MVP; a partial unique index is a later schema change                     |
+| JWT in a future WebSocket query string leaks via logs         | Credential theft                                           | Never log query strings; redact tokens                                              |
 
 ---
 

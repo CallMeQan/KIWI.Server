@@ -15,7 +15,8 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Base controller for all API servlets.
@@ -25,7 +26,7 @@ import java.util.logging.Logger;
  * failure becomes the same JSON envelope instead of Jetty's HTML error page.
  */
 public abstract class BaseServlet extends HttpServlet {
-    private static final Logger logger = Logger.getLogger(BaseServlet.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(BaseServlet.class);
 
     protected static final int MAX_JSON_BYTES = 1_048_576;
 
@@ -34,17 +35,15 @@ public abstract class BaseServlet extends HttpServlet {
             throws IOException {
         String method = req.getMethod();
         String uri = req.getRequestURI();
-        logger.fine(() -> "Handling " + method + " " + uri);
+        logger.debug("Handling {} {}", method, uri);
         try {
             handleRequest(req, res);
-            logger.fine(() -> "Completed " + method + " " + uri
-                    + " status=" + res.getStatus());
+            logger.debug("Completed {} {} status={}", method, uri, res.getStatus());
         } catch (JsonParseException e) {
-            logger.info(() -> "Malformed JSON for " + method + " " + uri);
+            logger.info("Malformed JSON for {} {}", method, uri);
             GlobalExceptionHandler.write(res, new ValidationException("Malformed JSON body", e));
         } catch (Exception e) {
-            logger.fine(() -> "Request failed " + method + " " + uri
-                    + ": " + e.getClass().getSimpleName());
+            logger.debug("Request failed {} {}: {}", method, uri, e.getClass().getSimpleName());
             GlobalExceptionHandler.write(res, e);
         }
     }

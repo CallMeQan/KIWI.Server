@@ -6,7 +6,8 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Objects;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Thin JDBC helper.
@@ -23,7 +24,7 @@ import java.util.logging.Logger;
  * Note: Our Professor doesn't allow ORM, only SQL statement
  */
 public final class Database {
-    private static final Logger logger = Logger.getLogger(Database.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(Database.class);
 
     @FunctionalInterface
     public interface SqlWork<T> {
@@ -70,19 +71,19 @@ public final class Database {
             boolean previousAutoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
             transactionConnection.set(connection);
-            logger.fine("Transaction started");
+            logger.debug("Transaction started");
             try {
                 T result = work.run(connection);
                 connection.commit();
-                logger.fine("Transaction committed");
+                logger.debug("Transaction committed");
                 return result;
             } catch (SQLException e) {
                 rollback(connection, e);
-                logger.fine("Transaction rolled back after SQL failure");
+                logger.debug("Transaction rolled back after SQL failure");
                 throw new DataAccessException("Transaction failed", e);
             } catch (RuntimeException e) {
                 rollback(connection, e);
-                logger.fine("Transaction rolled back after application failure");
+                logger.debug("Transaction rolled back after application failure");
                 throw e;
             } finally {
                 transactionConnection.remove();
@@ -94,7 +95,7 @@ public final class Database {
     }
 
     private Connection open() throws SQLException {
-        logger.fine("Opening database connection");
+        logger.debug("Opening database connection");
         return DriverManager.getConnection(url, user, password);
     }
 
@@ -110,7 +111,7 @@ public final class Database {
         try {
             connection.setAutoCommit(autoCommit);
         } catch (SQLException e) {
-            logger.warning("Could not restore auto-commit state: " + e.getMessage());
+            logger.warn("Could not restore auto-commit state: {}", e.getMessage());
         }
     }
 

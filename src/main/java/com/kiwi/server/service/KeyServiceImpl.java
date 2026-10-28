@@ -5,10 +5,11 @@ import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.model.KeyBundle;
 
 import java.util.Objects;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class KeyServiceImpl implements KeyService {
-    private static final Logger logger = Logger.getLogger(KeyServiceImpl.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(KeyServiceImpl.class);
     private static final String BUNDLE_NOT_FOUND = "Key bundle not found";
 
     private final KeyBundleDao keyBundleDao;
@@ -21,7 +22,7 @@ public final class KeyServiceImpl implements KeyService {
     public KeyBundle upload(long userId, String identityKey, String signedPreKey,
                             String preKeySignature) {
         KeyValidator.requireValid(identityKey, signedPreKey, preKeySignature);
-        logger.fine(() -> "Uploading key bundle userId=" + userId);
+        logger.debug("Uploading key bundle userId={}", userId);
 
         KeyBundle bundle = new KeyBundle();
         bundle.setUserId(userId);
@@ -33,7 +34,7 @@ public final class KeyServiceImpl implements KeyService {
 
     @Override
     public KeyBundle get(long targetUserId) {
-        logger.fine(() -> "Fetching key bundle userId=" + targetUserId);
+        logger.debug("Fetching key bundle userId={}", targetUserId);
         return keyBundleDao.findByUserId(targetUserId)
                 .orElseThrow(() -> new NotFoundException(BUNDLE_NOT_FOUND));
     }

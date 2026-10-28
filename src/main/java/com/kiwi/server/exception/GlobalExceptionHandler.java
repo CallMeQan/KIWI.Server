@@ -7,23 +7,23 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Converts expected and unexpected failures into the uniform API envelope.
  * Stack traces stay in the server log; clients receive a generic 500 message.
  */
 public final class GlobalExceptionHandler {
-    private static final Logger logger = Logger.getLogger(GlobalExceptionHandler.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     private GlobalExceptionHandler() {
     }
 
     public static void write(HttpServletResponse response, Throwable error) throws IOException {
         if (response.isCommitted()) {
-            logger.log(Level.WARNING, "Response already committed while handling "
-                    + error.getClass().getSimpleName());
+            logger.warn("Response already committed while handling {}",
+                    error.getClass().getSimpleName());
             return;
         }
 
@@ -40,13 +40,12 @@ public final class GlobalExceptionHandler {
         if (error instanceof ApiException apiError) {
             status = apiError.getHttpStatus();
             message = apiError.getMessage();
-            logger.fine("API failure status=" + status
-                    + " errorCode=" + apiError.getErrorCode());
+            logger.debug("API failure status={} errorCode={}", status, apiError.getErrorCode());
         } else if (error instanceof JsonParseException) {
             status = 400;
             message = "Malformed JSON body";
         } else {
-            logger.log(Level.SEVERE, "Unhandled request failure", error);
+            logger.error("Unhandled request failure", error);
         }
 
         response.setStatus(status);

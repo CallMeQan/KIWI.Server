@@ -20,10 +20,11 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class AuthServiceImpl implements AuthService {
-    private static final Logger logger = Logger.getLogger(AuthServiceImpl.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(AuthServiceImpl.class);
     private static final String INVALID_CREDENTIALS = "Invalid username or password";
     private static final String AUTHENTICATION_REQUIRED = "Authentication required";
     private static final String DUMMY_PASSWORD = "dummy-password-for-timing";
@@ -64,7 +65,7 @@ public final class AuthServiceImpl implements AuthService {
 
     @Override
     public UserAccount register(String username, String password) {
-        logger.fine("Registering new account");
+        logger.debug("Registering new account");
         String normalizedUsername = AuthValidator.requireValidUsername(username);
         AuthValidator.requireValidPassword(password);
         String passwordHash = passwordHasher.hash(password);
@@ -75,16 +76,16 @@ public final class AuthServiceImpl implements AuthService {
             Profile profile = profileDao.findByUserId(user.getId())
                     .orElseThrow(() -> new IllegalStateException(
                             "Profile row missing after registration"));
-            logger.fine(() -> "Account created userId=" + user.getId());
+            logger.debug("Account created userId={}", user.getId());
             return new UserAccount(user, profile);
         });
     }
 
     @Override
     public LoginResult login(String username, String password) {
-        logger.fine("Login attempt");
+        logger.debug("Login attempt");
         if (password == null || AuthValidator.exceedsBcryptLimit(password)) {
-            logger.fine("Login rejected before password verification");
+            logger.debug("Login rejected before password verification");
             throw invalidCredentials();
         }
 
@@ -92,11 +93,11 @@ public final class AuthServiceImpl implements AuthService {
         User user = userDao.findByUsername(normalizedUsername).orElse(null);
         if (user == null || user.isDeleted()) {
             verifyDummyPassword(password);
-            logger.fine("Login rejected for unknown or disabled account");
+            logger.debug("Login rejected for unknown or disabled account");
             throw invalidCredentials();
         }
         if (!passwordHasher.verify(password, user.getPasswordHash())) {
-            logger.fine("Login rejected for bad password");
+            logger.debug("Login rejected for bad password");
             throw invalidCredentials();
         }
 
@@ -140,7 +141,7 @@ public final class AuthServiceImpl implements AuthService {
         User user = userDao.findById(parsed.userId())
                 .filter(candidate -> !candidate.isDeleted())
                 .orElseThrow(AuthServiceImpl::authenticationRequired);
-        logger.fine(() -> "Authenticated session userId=" + user.getId());
+        logger.debug("Authenticated session userId={}", user.getId());
         return new AuthenticatedUser(user.getId(), user.getUsername(),
                 parsed.sessionId());
     }
@@ -151,7 +152,7 @@ public final class AuthServiceImpl implements AuthService {
                 .filter(candidate -> !candidate.isDeleted())
                 .orElseThrow(AuthServiceImpl::authenticationRequired);
         Profile profile = profileDao.findByUserId(userId).orElse(null);
-        logger.fine(() -> "Loaded account userId=" + userId);
+        logger.debug("Loaded account userId={}", userId);
         return new UserAccount(user, profile);
     }
 
@@ -159,7 +160,7 @@ public final class AuthServiceImpl implements AuthService {
     public void logout(long userId, UUID sessionId) {
         if (sessionId != null) {
             sessionDao.revoke(sessionId, userId, clock.instant());
-            logger.fine(() -> "Revoked session for userId=" + userId);
+            logger.debug("Revoked session for userId={}", userId);
         }
     }
 
