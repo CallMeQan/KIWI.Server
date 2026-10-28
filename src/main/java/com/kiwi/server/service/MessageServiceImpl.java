@@ -14,6 +14,7 @@ import com.kiwi.server.model.SendResult;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -46,6 +47,12 @@ public final class MessageServiceImpl implements MessageService {
 
     @Override
     public SendResult send(long senderId, SendMessageCommand command) {
+        return send(senderId, null, command);
+    }
+
+    @Override
+    public SendResult send(long senderId, UUID senderSessionId,
+                           SendMessageCommand command) {
         Objects.requireNonNull(command, "command");
         validate(command);
 
@@ -87,7 +94,7 @@ public final class MessageServiceImpl implements MessageService {
                 List<Long> memberIds = conversationDao.findMemberIds(
                         result.message().getConversationId());
                 eventPublisher.messageCreated(result.message().getConversationId(),
-                        memberIds, senderId, result.message());
+                        memberIds, senderId, senderSessionId, result.message());
             } catch (RuntimeException e) {
                 logger.warn("Message push failed conversationId={} messageId={}",
                         result.message().getConversationId(),

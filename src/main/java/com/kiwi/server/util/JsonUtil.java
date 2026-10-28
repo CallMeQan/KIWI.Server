@@ -29,6 +29,19 @@ public final class JsonUtil {
                             Instant.parse(json.getAsString()))
             .create();
 
+    /**
+     * Omits null fields. Used by the WebSocket envelope, where absent fields
+     * mean "not applicable".
+     */
+    public static final Gson GSON_COMPACT = new GsonBuilder()
+            .registerTypeAdapter(Instant.class,
+                    (JsonSerializer<Instant>) (value, type, context) ->
+                            new JsonPrimitive(value.toString()))
+            .registerTypeAdapter(Instant.class,
+                    (JsonDeserializer<Instant>) (json, type, context) ->
+                            Instant.parse(json.getAsString()))
+            .create();
+
     static {
         logger.debug("JSON serializer configured");
     }

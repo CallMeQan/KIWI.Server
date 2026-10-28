@@ -30,6 +30,11 @@ public final class AuthSessionDaoImpl implements AuthSessionDao {
                     + "FROM auth_sessions "
                     + "WHERE session_id = ? AND user_id = ? "
                     + "AND revoked_at IS NULL AND expires_at > now()";
+    private static final String FIND_ACTIVE_BY_USER_SQL =
+            "SELECT session_id, user_id, created_at, expires_at, revoked_at "
+                    + "FROM auth_sessions "
+                    + "WHERE user_id = ? AND revoked_at IS NULL AND expires_at > now() "
+                    + "ORDER BY created_at DESC LIMIT 1";
     private static final String REVOKE_ALL_ACTIVE_SQL =
             "UPDATE auth_sessions SET revoked_at = ? "
                     + "WHERE user_id = ? AND revoked_at IS NULL";
@@ -100,6 +105,22 @@ public final class AuthSessionDaoImpl implements AuthSessionDao {
                          connection.prepareStatement(FIND_ACTIVE_SQL)) {
                 statement.setObject(1, sessionId);
                 statement.setLong(2, userId);
+                try (ResultSet resultSet = statement.executeQuery()) {
+                    return resultSet.next()
+                            ? Optional.of(mapSession(resultSet))
+                            : Optional.empty();
+                }
+            }
+        });
+    }
+
+    @Override
+    public Optional<AuthSession> findActiveByUserId(long userId) {
+        logger.debug("Finding active auth session by user userId={}", userId);
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement =
+                         connection.prepareStatement(FIND_ACTIVE_BY_USER_SQL)) {
+                statement.setLong(1, userId);
                 try (ResultSet resultSet = statement.executeQuery()) {
                     return resultSet.next()
                             ? Optional.of(mapSession(resultSet))

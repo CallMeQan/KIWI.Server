@@ -17,6 +17,8 @@ public interface AuthSessionDao {
      */
     Optional<AuthSession> findActive(UUID sessionId, long userId);
 
+    Optional<AuthSession> findActiveByUserId(long userId);
+
     int revokeAllActive(long userId, Instant revokedAt);
 
     boolean revoke(UUID sessionId, long userId, Instant revokedAt);

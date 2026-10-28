@@ -324,7 +324,8 @@ class MessageServiceIntegrationTest {
 
         @Override
         public void messageCreated(long conversationId, Collection<Long> memberIds,
-                                   long senderUserId, Message message) {
+                                   long senderUserId, java.util.UUID senderSessionId,
+                                   Message message) {
             messages.add(message.getMessageId());
         }
 

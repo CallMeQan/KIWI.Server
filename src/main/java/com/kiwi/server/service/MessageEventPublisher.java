@@ -3,6 +3,7 @@ package com.kiwi.server.service;
 import com.kiwi.server.model.Message;
 
 import java.util.Collection;
+import java.util.UUID;
 
 /**
  * Best-effort realtime message push. Implementations must treat ciphertext and
@@ -10,5 +11,5 @@ import java.util.Collection;
  */
 public interface MessageEventPublisher {
     void messageCreated(long conversationId, Collection<Long> memberIds,
-                        long senderUserId, Message message);
+                        long senderUserId, UUID senderSessionId, Message message);
 }

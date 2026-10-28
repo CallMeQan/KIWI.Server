@@ -36,7 +36,6 @@ import com.kiwi.server.http.MessageServlet;
 import com.kiwi.server.http.NotFoundServlet;
 import com.kiwi.server.invite.GroupInviteService;
 import com.kiwi.server.invite.GroupInviteServiceImpl;
-import com.kiwi.server.service.ConversationEventPublisher;
 import com.kiwi.server.service.ConversationService;
 import com.kiwi.server.service.ConversationServiceImpl;
 import com.kiwi.server.service.FileService;
@@ -45,12 +44,13 @@ import com.kiwi.server.service.KeyService;
 import com.kiwi.server.service.KeyServiceImpl;
 import com.kiwi.server.service.MessageService;
 import com.kiwi.server.service.MessageServiceImpl;
-import com.kiwi.server.service.NoopConversationEventPublisher;
-import com.kiwi.server.service.NoopMessageEventPublisher;
+import com.kiwi.server.ws.WsServlet;
+import com.kiwi.server.ws.WsSessionRegistry;
 import jakarta.servlet.DispatcherType;
 import org.eclipse.jetty.ee10.servlet.FilterHolder;
 import org.eclipse.jetty.ee10.servlet.ServletContextHandler;
 import org.eclipse.jetty.ee10.servlet.ServletHolder;
+import org.eclipse.jetty.ee10.websocket.server.config.JettyWebSocketServletContainerInitializer;
 import org.eclipse.jetty.server.Server;
 
 import java.io.IOException;
@@ -68,6 +68,7 @@ public final class Main {
     private final AppConfig config;
     private final Database database;
     private final Server server;
+    private final WsSessionRegistry wsSessionRegistry;
 
     public Main(AppConfig config) {
         this(config, new Database(config));
@@ -76,6 +77,7 @@ public final class Main {
     public Main(AppConfig config, Database database) {
         this.config = config;
         this.database = database;
+        this.wsSessionRegistry = new WsSessionRegistry();
 
         try {
             Files.createDirectories(config.getUploadDir().resolve("files"));
@@ -99,20 +101,20 @@ public final class Main {
         MessageDao messageDao = new MessageDaoImpl(database);
         FileAttachmentDao fileAttachmentDao = new FileAttachmentDaoImpl(database);
         DeliveryTokenDao deliveryTokenDao = new DeliveryTokenDaoImpl(database);
-        AuthService authService = new AuthServiceImpl(database, userDao, profileDao,
-                sessionDao, new BCryptPasswordHasher(),
+        AuthServiceImpl authServiceImpl = new AuthServiceImpl(database, userDao,
+                profileDao, sessionDao, new BCryptPasswordHasher(),
                 new JwtTokenService(config.getJwtSecret(), JWT_ISSUER),
                 config.getTokenTtlMinutes());
+        authServiceImpl.setSessionListener(wsSessionRegistry);
+        AuthService authService = authServiceImpl;
         KeyService keyService = new KeyServiceImpl(keyBundleDao);
-        ConversationEventPublisher eventPublisher =
-                new NoopConversationEventPublisher();
         ConversationService conversationService = new ConversationServiceImpl(
-                database, conversationDao, userDao, inviteCodeDao, eventPublisher);
+                database, conversationDao, userDao, inviteCodeDao, wsSessionRegistry);
         GroupInviteService groupInviteService = new GroupInviteServiceImpl(
-                database, conversationDao, inviteCodeDao, eventPublisher,
+                database, conversationDao, inviteCodeDao, wsSessionRegistry,
                 config.getInviteTtlMinutes());
         MessageService messageService = new MessageServiceImpl(database,
-                conversationDao, messageDao, new NoopMessageEventPublisher());
+                conversationDao, messageDao, wsSessionRegistry);
         FileService fileService = new FileServiceImpl(fileAttachmentDao,
                 config.getUploadDir(), AppConfig.MAX_FILE_BYTES);
         DeliveryTokenService deliveryTokenService = new DeliveryTokenServiceImpl(
@@ -151,25 +153,17 @@ public final class Main {
                 deliveryTokenService, AppConfig.MAX_FILE_BYTES)), "/api/files/*");
 
 
-        /*
-        TODO: Add websocket feature
-        For one to one and group chat E2EE
-        Support file attachments please.
-         */
-        // context.addServlet(new ServletHolder(new WebSocketServlet()), "/ws");
-
-        /*
-        TODO: Add group chat management feature
-        - GET /api/groups (Get list of group current user joined) (Maybe merge with Profile section?)
-
-        - POST /api/group (create group chat)
-        - GET /api/group/:groupId (Get details about current group)
-        - POST /api/group/:groupId/join (member join via code or owner add them using their uuid)
-        - POST /api/group/:groupId/leave (member press leave button)
-        - POST /api/group/:groupId/kick (member got kicked by owner)
-        - DELETE /api/group/:groupId (owner decide to delete the group chat)
-         */
-        // context.addServlet(new ServletHolder(new GroupServiceServlet()), "/api/group/*");
+        // WebSocket: authenticated realtime push. The upgrade filter handles
+        // real upgrades; WsServlet answers plain HTTP with 426.
+        WsServlet wsServlet = new WsServlet(authService, messageService,
+                wsSessionRegistry);
+        context.addServlet(new ServletHolder(wsServlet), "/ws");
+        JettyWebSocketServletContainerInitializer.configure(context,
+                (servletContext, container) -> {
+                    container.setIdleTimeout(Duration.ofSeconds(60));
+                    container.setMaxTextMessageSize(1_048_576);
+                    container.addMapping("/ws", wsServlet.creator());
+                });
 
         // This handle Not Found for random path.
         context.addServlet(new ServletHolder(new NotFoundServlet()), "/*");
@@ -193,6 +187,7 @@ public final class Main {
 
     public void stop() throws Exception {
         if (!server.isStopped()) {
+            wsSessionRegistry.closeAll();
             server.stop();
             logger.info("KIWI server stopped");
         }

@@ -38,6 +38,7 @@ public final class AuthServiceImpl implements AuthService {
     private final long tokenTtlMinutes;
     private final Clock clock;
     private final String dummyHash;
+    private volatile AuthSessionListener sessionListener = AuthSessionListener.NOOP;
 
     public AuthServiceImpl(Database database, UserDao userDao, ProfileDao profileDao,
                            AuthSessionDao sessionDao, PasswordHasher passwordHasher,
@@ -61,6 +62,10 @@ public final class AuthServiceImpl implements AuthService {
         this.tokenTtlMinutes = tokenTtlMinutes;
         this.clock = Objects.requireNonNull(clock, "clock");
         this.dummyHash = passwordHasher.hash(DUMMY_PASSWORD);
+    }
+
+    public void setSessionListener(AuthSessionListener listener) {
+        this.sessionListener = listener == null ? AuthSessionListener.NOOP : listener;
     }
 
     @Override
@@ -105,17 +110,24 @@ public final class AuthServiceImpl implements AuthService {
         Instant expiresAt = issuedAt.plus(tokenTtlMinutes, ChronoUnit.MINUTES);
         UUID sessionId = UUID.randomUUID();
 
-        User locked = database.inTransaction(connection -> {
+        LoginState state = database.inTransaction(connection -> {
             User current = userDao.lockById(user.getId())
                     .orElseThrow(AuthServiceImpl::invalidCredentials);
             if (current.isDeleted()) {
                 throw invalidCredentials();
             }
+            UUID revokedSessionId = sessionDao.findActiveByUserId(current.getId())
+                    .map(AuthSession::getSessionId)
+                    .orElse(null);
             sessionDao.revokeAllActive(current.getId(), issuedAt);
             sessionDao.insert(new AuthSession(sessionId, current.getId(),
                     issuedAt, expiresAt));
-            return current;
+            return new LoginState(current, revokedSessionId);
         });
+        User locked = state.user();
+        if (state.revokedSessionId() != null) {
+            onSessionRevoked(locked.getId(), state.revokedSessionId());
+        }
 
         String token;
         try {
@@ -143,7 +155,7 @@ public final class AuthServiceImpl implements AuthService {
                 .orElseThrow(AuthServiceImpl::authenticationRequired);
         logger.debug("Authenticated session userId={}", user.getId());
         return new AuthenticatedUser(user.getId(), user.getUsername(),
-                parsed.sessionId());
+                parsed.sessionId(), parsed.expiresAt());
     }
 
     @Override
@@ -160,8 +172,21 @@ public final class AuthServiceImpl implements AuthService {
     public void logout(long userId, UUID sessionId) {
         if (sessionId != null) {
             sessionDao.revoke(sessionId, userId, clock.instant());
+            onSessionRevoked(userId, sessionId);
             logger.debug("Revoked session for userId={}", userId);
         }
+    }
+
+    private void onSessionRevoked(long userId, UUID sessionId) {
+        try {
+            sessionListener.onSessionRevoked(userId, sessionId);
+        } catch (RuntimeException e) {
+            logger.warn("Session revocation listener failed userId={} error={}",
+                    userId, e.getClass().getSimpleName());
+        }
+    }
+
+    private record LoginState(User user, UUID revokedSessionId) {
     }
 
     private void verifyDummyPassword(String password) {
