@@ -1,8 +1,11 @@
 # KIWI Server — Group Chat, Group Management, and WebSocket Plan
 
 **Date:** 2026-10-28  
-**Status:** Draft for approval. No product code written yet.  
+**Status:** Implemented. Stages 0–5 complete.
+
 **Base contract:** `src/main/resources/schema.sql` is the source of truth.  
+**Feature README:** `docs/group-chat-websocket.md`.
+
 **Scope:** Server-side only. 1:1 chat, group chat, group lifecycle, invite links, message relay, WebSocket push, offline catch-up.  
 **Core invariant:** the server remains a blind relay. It never reads message plaintext, group metadata plaintext, or group key material.
 
@@ -1089,7 +1092,7 @@ Progress:
 - [x] Stage 2 - Invites and group lifecycle
 - [x] Stage 3 - Messages over HTTP
 - [x] Stage 4 - WebSocket
-- [ ] Stage 5 - Hardening and acceptance
+- [x] Stage 5 - Hardening and acceptance
 
 ### Stage 0 — Schema and contract
 

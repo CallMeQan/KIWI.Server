@@ -247,6 +247,14 @@ Protected:
 - Every other `/api/*` route, including `/api/keys/*`
 - Unknown `/api/*` routes
 
+WebSocket:
+
+- `GET /ws?token=<jwt>` is outside `/api/*` and bypasses `AuthFilter`.
+- The upgrade verifies the JWT and `auth_sessions` row itself.
+- Missing or invalid tokens close with `1008`.
+- Login from a new installation and logout close the revoked socket.
+- See `docs/group-chat-websocket.md`.
+
 Unknown `/api/*` behavior:
 
 - Without a token: `401`
@@ -595,7 +603,6 @@ Not implemented in this scope:
 - Login rate limiting and lockout
 - Sealed-sender message delivery tokens (`delivery_tokens` is used only for
   file uploads; see `docs/key-bundle-and-file-attachments.md`)
-- WebSocket authentication
 - CORS headers; `OPTIONS` passes the filter, but no CORS response is emitted
 - Server-side message or file content crypto
 - Scheduled expiry cleanup
@@ -610,6 +617,8 @@ Production blockers:
 ## 12. References
 
 - Plan: `docs/auth-service-plan.md`
+- Group chat and WebSocket: `docs/group-chat-websocket.md`
+- Group chat plan: `docs/group-chat-websocket-plan.md`
 - Schema: `src/main/resources/schema.sql`
 - Auth package: `src/main/java/com/kiwi/server/auth/`
 - Auth DAOs: `src/main/java/com/kiwi/server/dao/`
