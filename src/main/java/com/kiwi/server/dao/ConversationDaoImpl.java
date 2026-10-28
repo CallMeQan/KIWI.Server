@@ -74,6 +74,9 @@ public final class ConversationDaoImpl implements ConversationDao {
                     + "WHERE conversation_id = ? ORDER BY user_id";
     private static final String UPDATE_META_SQL =
             "UPDATE conversations SET encrypted_meta = ? WHERE conversation_id = ?";
+    private static final String ADVANCE_LAST_MSG_SQL =
+            "UPDATE conversations SET last_msg_id = GREATEST(last_msg_id, ?) "
+                    + "WHERE conversation_id = ?";
     private static final String DELETE_SQL =
             "DELETE FROM conversations WHERE conversation_id = ?";
 
@@ -311,6 +314,20 @@ public final class ConversationDaoImpl implements ConversationDao {
             try (PreparedStatement statement =
                          connection.prepareStatement(UPDATE_META_SQL)) {
                 statement.setString(1, encryptedMeta);
+                statement.setLong(2, conversationId);
+                return statement.executeUpdate() == 1;
+            }
+        });
+    }
+
+    @Override
+    public boolean advanceLastMsgId(long conversationId, long messageId) {
+        logger.debug("Advancing conversation last message conversationId={} messageId={}",
+                conversationId, messageId);
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement =
+                         connection.prepareStatement(ADVANCE_LAST_MSG_SQL)) {
+                statement.setLong(1, messageId);
                 statement.setLong(2, conversationId);
                 return statement.executeUpdate() == 1;
             }

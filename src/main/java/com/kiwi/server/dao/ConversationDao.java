@@ -40,5 +40,7 @@ public interface ConversationDao {
 
     boolean updateEncryptedMeta(long conversationId, String encryptedMeta);
 
+    boolean advanceLastMsgId(long conversationId, long messageId);
+
     boolean deleteById(long conversationId);
 }

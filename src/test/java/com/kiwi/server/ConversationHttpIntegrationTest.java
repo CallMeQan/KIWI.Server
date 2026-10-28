@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -176,6 +177,57 @@ class ConversationHttpIntegrationTest {
     }
 
     @Test
+    void messagesUseOpaqueRelayAndPerMemberCursor() throws Exception {
+        long conversationId = data(post("/api/conversations/direct", aliceToken,
+                "{\"peerId\":" + bobId + "}")).get("conversationId").getAsLong();
+
+        HttpResponse<String> first = post("/api/messages", aliceToken,
+                messageJson(conversationId, "  cipher-1\n+/=  ", "iv-1+/=",
+                        "TEXT", "msg-1"));
+        assertEquals(201, first.statusCode());
+        JsonObject firstData = data(first);
+        long firstMessageId = firstData.get("messageId").getAsLong();
+        assertFalse(firstData.get("duplicate").getAsBoolean());
+
+        HttpResponse<String> duplicate = post("/api/messages", aliceToken,
+                messageJson(conversationId, "different", "different-iv",
+                        "TEXT", "msg-1"));
+        assertEquals(201, duplicate.statusCode());
+        assertTrue(data(duplicate).get("duplicate").getAsBoolean());
+        assertEquals(firstMessageId, data(duplicate).get("messageId").getAsLong());
+
+        assertEquals(201, post("/api/messages", bobToken,
+                messageJson(conversationId, "cipher-2", "iv-2", "FILE_KEY",
+                        "msg-2")).statusCode());
+
+        HttpResponse<String> fetched = get("/api/messages/" + conversationId, bobToken);
+        assertEquals(200, fetched.statusCode());
+        JsonObject fetchedData = data(fetched);
+        JsonArray messages = fetchedData.getAsJsonArray("messages");
+        assertEquals(2, messages.size());
+        assertEquals("  cipher-1\n+/=  ",
+                messages.get(0).getAsJsonObject().get("ciphertext").getAsString());
+        assertEquals("iv-1+/=",
+                messages.get(0).getAsJsonObject().get("iv").getAsString());
+        assertEquals(firstMessageId,
+                messages.get(0).getAsJsonObject().get("messageId").getAsLong());
+
+        HttpResponse<String> secondFetch = get("/api/messages/" + conversationId,
+                bobToken);
+        assertEquals(0, data(secondFetch).getAsJsonArray("messages").size());
+
+        assertEquals(403, get("/api/messages/" + conversationId, charlieToken).statusCode());
+        assertEquals(403, post("/api/messages", charlieToken,
+                messageJson(conversationId, "nope", "iv", "TEXT", "charlie-1"))
+                .statusCode());
+        assertEquals(400, post("/api/messages", aliceToken,
+                messageJson(conversationId, "cipher", "iv", "SYSTEM", "bad-type"))
+                .statusCode());
+        assertEquals(400, get("/api/messages/not-a-number", aliceToken).statusCode());
+        assertEquals(404, get("/api/messages/999999999", aliceToken).statusCode());
+    }
+
+    @Test
     void inviteJoinLeaveKickAndDeleteFlow() throws Exception {
         long groupId = data(post("/api/conversations/group", aliceToken,
                 JsonUtil.json("encryptedMeta", "group-meta")))
@@ -276,6 +328,17 @@ class ConversationHttpIntegrationTest {
 
     private static JsonObject data(HttpResponse<String> response) {
         return body(response).getAsJsonObject("data");
+    }
+
+    private static String messageJson(long conversationId, String ciphertext, String iv,
+                                      String messageType, String clientMsgId) {
+        JsonObject object = new JsonObject();
+        object.addProperty("conversationId", conversationId);
+        object.addProperty("ciphertext", ciphertext);
+        object.addProperty("iv", iv);
+        object.addProperty("messageType", messageType);
+        object.addProperty("clientMsgId", clientMsgId);
+        return object.toString();
     }
 
     private static String uniqueUsername(String prefix) {
