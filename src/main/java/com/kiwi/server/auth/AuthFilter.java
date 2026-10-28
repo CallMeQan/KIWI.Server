@@ -34,6 +34,14 @@ public final class AuthFilter implements Filter {
             "/api/auth/register",
             "/api/auth/login");
 
+    /**
+     * Exact method/path pair that bypasses bearer authentication. File upload
+     * authenticates with a delivery token instead. Only this exact route is
+     * public; everything else under {@code /api/files} stays protected.
+     */
+    private static final String PUBLIC_FILE_UPLOAD_METHOD = "POST";
+    private static final String PUBLIC_FILE_UPLOAD_PATH = "/api/files";
+
     private final AuthService authService;
 
     public AuthFilter(AuthService authService) {
@@ -86,6 +94,11 @@ public final class AuthFilter implements Filter {
         if (contextPath != null && !contextPath.isEmpty() && path.startsWith(contextPath)) {
             path = path.substring(contextPath.length());
         }
-        return PUBLIC_PATHS.contains(path);
+        return PUBLIC_PATHS.contains(path) || isPublicFileUpload(request.getMethod(), path);
+    }
+
+    private static boolean isPublicFileUpload(String method, String path) {
+        return PUBLIC_FILE_UPLOAD_METHOD.equalsIgnoreCase(method)
+                && PUBLIC_FILE_UPLOAD_PATH.equals(path);
     }
 }

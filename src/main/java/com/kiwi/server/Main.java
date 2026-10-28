@@ -9,13 +9,18 @@ import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.AuthSessionDao;
 import com.kiwi.server.dao.AuthSessionDaoImpl;
+import com.kiwi.server.dao.DeliveryTokenDao;
+import com.kiwi.server.dao.DeliveryTokenDaoImpl;
 import com.kiwi.server.dao.KeyBundleDao;
 import com.kiwi.server.dao.KeyBundleDaoImpl;
 import com.kiwi.server.dao.ProfileDao;
 import com.kiwi.server.dao.ProfileDaoImpl;
 import com.kiwi.server.dao.UserDao;
 import com.kiwi.server.dao.UserDaoImpl;
+import com.kiwi.server.delivery.DeliveryTokenService;
+import com.kiwi.server.delivery.DeliveryTokenServiceImpl;
 import com.kiwi.server.http.AuthServlet;
+import com.kiwi.server.http.FileServlet;
 import com.kiwi.server.http.HealthServlet;
 import com.kiwi.server.http.KeyBundleServlet;
 import com.kiwi.server.http.NotFoundServlet;
@@ -30,6 +35,7 @@ import org.eclipse.jetty.server.Server;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
+import java.time.Duration;
 import java.util.EnumSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -67,11 +73,15 @@ public final class Main {
         ProfileDao profileDao = new ProfileDaoImpl(database);
         AuthSessionDao sessionDao = new AuthSessionDaoImpl(database);
         KeyBundleDao keyBundleDao = new KeyBundleDaoImpl(database);
+        DeliveryTokenDao deliveryTokenDao = new DeliveryTokenDaoImpl(database);
         AuthService authService = new AuthServiceImpl(database, userDao, profileDao,
                 sessionDao, new BCryptPasswordHasher(),
                 new JwtTokenService(config.getJwtSecret(), JWT_ISSUER),
                 config.getTokenTtlMinutes());
         KeyService keyService = new KeyServiceImpl(keyBundleDao);
+        DeliveryTokenService deliveryTokenService = new DeliveryTokenServiceImpl(
+                deliveryTokenDao,
+                Duration.ofMinutes(AppConfig.DELIVERY_TOKEN_TTL_MIN));
 
         context.addFilter(new FilterHolder(new AuthFilter(authService)), "/api/*",
                 EnumSet.of(DispatcherType.REQUEST));
@@ -91,6 +101,10 @@ public final class Main {
         // Key bundle: PUT /api/keys/bundle, GET /api/keys/bundle/:userId
         // Compatibility alias: GET /api/keys/:userId
         context.addServlet(new ServletHolder(new KeyBundleServlet(keyService)), "/api/keys/*");
+
+        // Files: POST /api/files/token (JWT), POST /api/files (Delivery), GET /api/files/:fileId (JWT)
+        context.addServlet(new ServletHolder(new FileServlet(deliveryTokenService)),
+                "/api/files/*");
 
 
         /*

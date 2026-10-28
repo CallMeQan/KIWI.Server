@@ -88,7 +88,34 @@ class AuthFilterTest {
                 "/api/health", "/api/auth/register", "/api/auth/login"}) {
             assertSkips(path, "GET");
         }
+        assertSkips("/api/files", "POST");
         assertSkips("/api/keys/1", "OPTIONS");
+    }
+
+    @Test
+    void onlyExactFileUploadRouteBypassesBearerAuthentication() throws Exception {
+        for (String path : new String[]{
+                "/api/files/token", "/api/files/1", "/api/files", "/api/files/"}) {
+            assertRejectsWith401(path, "GET");
+        }
+        assertRejectsWith401("/api/files", "PUT");
+        assertRejectsWith401("/api/files/", "POST");
+        assertRejectsWith401("/api/files/token", "POST");
+    }
+
+    private static void assertRejectsWith401(String path, String method) throws Exception {
+        StubAuthService service = new StubAuthService();
+        ResponseCapture capture = new ResponseCapture();
+        AtomicBoolean continued = new AtomicBoolean(false);
+
+        new AuthFilter(service).doFilter(
+                request(method, path, null, new HashMap<>()),
+                response(capture),
+                chain(continued));
+
+        assertEquals(401, capture.status);
+        assertFalse(continued.get());
+        assertEquals(0, service.authenticateCalls.get());
     }
 
     private static void assertSkips(String path, String method) throws Exception {

@@ -27,6 +27,11 @@ public final class AppConfig {
      */
     public static final long MAX_FILE_BYTES = 26_214_400L;
 
+    /**
+     * Lifetime of a single-use file-upload delivery token.
+     */
+    public static final long DELIVERY_TOKEN_TTL_MIN = 10L;
+
     private final int port;
     private final String dbUrl;
     private final String dbUser;

@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 public final class HttpUtil {
     private static final Logger logger = LoggerFactory.getLogger(HttpUtil.class);
     private static final String BEARER = "Bearer";
+    private static final String DELIVERY = "Delivery";
 
     private HttpUtil() {
     }
@@ -20,6 +21,18 @@ public final class HttpUtil {
      * malformed, or carries an empty token. The scheme is case-insensitive.
      */
     public static String extractBearerToken(HttpServletRequest request) {
+        return extractToken(request, BEARER, "bearer");
+    }
+
+    /**
+     * Returns the delivery token, or {@code null} when the header is missing,
+     * malformed, or carries an empty token. The scheme is case-insensitive.
+     */
+    public static String extractDeliveryToken(HttpServletRequest request) {
+        return extractToken(request, DELIVERY, "delivery");
+    }
+
+    private static String extractToken(HttpServletRequest request, String scheme, String label) {
         String header = request.getHeader("Authorization");
         if (header == null) {
             logger.debug("Authorization header is absent");
@@ -27,21 +40,21 @@ public final class HttpUtil {
         }
 
         String value = header.trim();
-        if (value.length() <= BEARER.length()
-                || !value.regionMatches(true, 0, BEARER, 0, BEARER.length())) {
-            logger.debug("Authorization header is not a bearer token");
+        if (value.length() <= scheme.length()
+                || !value.regionMatches(true, 0, scheme, 0, scheme.length())) {
+            logger.debug("Authorization header is not a {} token", label);
             return null;
         }
 
-        String rest = value.substring(BEARER.length());
+        String rest = value.substring(scheme.length());
         if (rest.isEmpty() || !Character.isWhitespace(rest.charAt(0))) {
-            logger.debug("Authorization bearer value is malformed");
+            logger.debug("Authorization {} value is malformed", label);
             return null;
         }
 
         String token = rest.trim();
         if (token.isEmpty()) {
-            logger.debug("Authorization bearer value is empty");
+            logger.debug("Authorization {} value is empty", label);
             return null;
         }
         return token;
