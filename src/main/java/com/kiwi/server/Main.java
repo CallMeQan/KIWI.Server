@@ -11,6 +11,8 @@ import com.kiwi.server.dao.AuthSessionDao;
 import com.kiwi.server.dao.AuthSessionDaoImpl;
 import com.kiwi.server.dao.DeliveryTokenDao;
 import com.kiwi.server.dao.DeliveryTokenDaoImpl;
+import com.kiwi.server.dao.FileAttachmentDao;
+import com.kiwi.server.dao.FileAttachmentDaoImpl;
 import com.kiwi.server.dao.KeyBundleDao;
 import com.kiwi.server.dao.KeyBundleDaoImpl;
 import com.kiwi.server.dao.ProfileDao;
@@ -24,6 +26,8 @@ import com.kiwi.server.http.FileServlet;
 import com.kiwi.server.http.HealthServlet;
 import com.kiwi.server.http.KeyBundleServlet;
 import com.kiwi.server.http.NotFoundServlet;
+import com.kiwi.server.service.FileService;
+import com.kiwi.server.service.FileServiceImpl;
 import com.kiwi.server.service.KeyService;
 import com.kiwi.server.service.KeyServiceImpl;
 import jakarta.servlet.DispatcherType;
@@ -73,12 +77,15 @@ public final class Main {
         ProfileDao profileDao = new ProfileDaoImpl(database);
         AuthSessionDao sessionDao = new AuthSessionDaoImpl(database);
         KeyBundleDao keyBundleDao = new KeyBundleDaoImpl(database);
+        FileAttachmentDao fileAttachmentDao = new FileAttachmentDaoImpl(database);
         DeliveryTokenDao deliveryTokenDao = new DeliveryTokenDaoImpl(database);
         AuthService authService = new AuthServiceImpl(database, userDao, profileDao,
                 sessionDao, new BCryptPasswordHasher(),
                 new JwtTokenService(config.getJwtSecret(), JWT_ISSUER),
                 config.getTokenTtlMinutes());
         KeyService keyService = new KeyServiceImpl(keyBundleDao);
+        FileService fileService = new FileServiceImpl(fileAttachmentDao,
+                config.getUploadDir(), AppConfig.MAX_FILE_BYTES);
         DeliveryTokenService deliveryTokenService = new DeliveryTokenServiceImpl(
                 deliveryTokenDao,
                 Duration.ofMinutes(AppConfig.DELIVERY_TOKEN_TTL_MIN));
@@ -103,8 +110,8 @@ public final class Main {
         context.addServlet(new ServletHolder(new KeyBundleServlet(keyService)), "/api/keys/*");
 
         // Files: POST /api/files/token (JWT), POST /api/files (Delivery), GET /api/files/:fileId (JWT)
-        context.addServlet(new ServletHolder(new FileServlet(deliveryTokenService)),
-                "/api/files/*");
+        context.addServlet(new ServletHolder(new FileServlet(fileService,
+                deliveryTokenService, AppConfig.MAX_FILE_BYTES)), "/api/files/*");
 
 
         /*
