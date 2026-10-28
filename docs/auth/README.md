@@ -118,8 +118,8 @@ Main components:
 | `auth/AuthFilter.java` | Extract bearer token, authenticate, set request attributes, reject with `401` |
 | `auth/AuthServiceImpl.java` | Register, login, authenticate, current account, logout |
 | `auth/AuthValidator.java` | Username and password rules |
-| `auth/BCryptPasswordHasher.java` | BCrypt cost 12, 72-byte cap |
-| `auth/JwtTokenService.java` | HS256 issue and parse |
+| `auth/services/BCryptPasswordHasher.java` | BCrypt cost 12, 72-byte cap |
+| `auth/services/JwtTokenService.java` | HS256 issue and parse |
 | `http/AuthServlet.java` | HTTP routes, status codes, DTO mapping |
 | `view/AuthViewMapper.java` | Entity to DTO mapping |
 | `dao/UserDaoImpl.java` | `users` persistence |
@@ -236,6 +236,9 @@ Public:
 - `POST /api/auth/register`
 - `POST /api/auth/login`
 - `OPTIONS` requests pass the filter, but CORS headers are not emitted yet
+- `POST /api/files` — authenticated by a single-use `Authorization: Delivery
+  <token>` header instead of a JWT. See
+  `docs/key-bundle-and-file-attachments-plan.md`.
 
 Protected:
 
@@ -590,7 +593,8 @@ Not implemented in this scope:
 - Profile editing and avatar handling
 - Account deletion and username reuse after soft delete
 - Login rate limiting and lockout
-- `delivery_tokens` issuance or consumption
+- Sealed-sender message delivery tokens (`delivery_tokens` is used only for
+  file uploads; see `docs/key-bundle-and-file-attachments-plan.md`)
 - WebSocket authentication
 - CORS headers; `OPTIONS` passes the filter, but no CORS response is emitted
 - Server-side message or file content crypto
