@@ -19,6 +19,7 @@ public final class AppConfig {
     public static final String DEFAULT_DB_USER = "postgres";
     public static final Path DEFAULT_UPLOAD_DIR = Path.of("./uploads");
     public static final long DEFAULT_TOKEN_TTL_MIN = 1440L;
+    public static final long DEFAULT_INVITE_TTL_MIN = 1440L;
     public static final int MIN_JWT_SECRET_BYTES = 32;
 
     /**
@@ -39,9 +40,11 @@ public final class AppConfig {
     private final String jwtSecret;
     private final Path uploadDir;
     private final long tokenTtlMinutes;
+    private final long inviteTtlMinutes;
 
     private AppConfig(int port, String dbUrl, String dbUser, String dbPassword,
-                      String jwtSecret, Path uploadDir, long tokenTtlMinutes) {
+                      String jwtSecret, Path uploadDir, long tokenTtlMinutes,
+                      long inviteTtlMinutes) {
         this.port = port;
         this.dbUrl = dbUrl;
         this.dbUser = dbUser;
@@ -49,9 +52,11 @@ public final class AppConfig {
         this.jwtSecret = jwtSecret;
         this.uploadDir = uploadDir;
         this.tokenTtlMinutes = tokenTtlMinutes;
+        this.inviteTtlMinutes = inviteTtlMinutes;
         validate();
-        logger.debug("Configuration loaded: port={}, uploadDir={}, tokenTtlMinutes={}",
-                port, uploadDir, tokenTtlMinutes);
+        logger.debug("Configuration loaded: port={}, uploadDir={}, tokenTtlMinutes={}, "
+                        + "inviteTtlMinutes={}",
+                port, uploadDir, tokenTtlMinutes, inviteTtlMinutes);
     }
 
     /**
@@ -81,6 +86,8 @@ public final class AppConfig {
         String jwtSecret = required(lookup, "KIWI_JWT_SECRET", errors);
         long tokenTtl = parseLong(lookup.apply("KIWI_TOKEN_TTL_MIN"),
                 DEFAULT_TOKEN_TTL_MIN, "KIWI_TOKEN_TTL_MIN", errors);
+        long inviteTtl = parseLong(lookup.apply("KIWI_INVITE_TTL_MIN"),
+                DEFAULT_INVITE_TTL_MIN, "KIWI_INVITE_TTL_MIN", errors);
         Path uploadDir = Path.of(valueOrDefault(lookup.apply("KIWI_UPLOAD_DIR"),
                 DEFAULT_UPLOAD_DIR.toString()));
 
@@ -95,13 +102,21 @@ public final class AppConfig {
                     + String.join("\n - ", errors));
         }
 
-        return new AppConfig(port, dbUrl, dbUser, dbPassword, jwtSecret, uploadDir, tokenTtl);
+        return new AppConfig(port, dbUrl, dbUser, dbPassword, jwtSecret, uploadDir,
+                tokenTtl, inviteTtl);
     }
 
     public static AppConfig of(int port, String dbUrl, String dbUser, String dbPassword,
                                String jwtSecret, Path uploadDir, long tokenTtlMinutes) {
         return new AppConfig(port, dbUrl, dbUser, dbPassword, jwtSecret, uploadDir,
-                tokenTtlMinutes);
+                tokenTtlMinutes, DEFAULT_INVITE_TTL_MIN);
+    }
+
+    public static AppConfig of(int port, String dbUrl, String dbUser, String dbPassword,
+                               String jwtSecret, Path uploadDir, long tokenTtlMinutes,
+                               long inviteTtlMinutes) {
+        return new AppConfig(port, dbUrl, dbUser, dbPassword, jwtSecret, uploadDir,
+                tokenTtlMinutes, inviteTtlMinutes);
     }
 
     private void validate() {
@@ -127,6 +142,9 @@ public final class AppConfig {
         }
         if (tokenTtlMinutes <= 0) {
             throw new IllegalArgumentException("Token TTL must be positive");
+        }
+        if (inviteTtlMinutes <= 0) {
+            throw new IllegalArgumentException("Invite TTL must be positive");
         }
     }
 
@@ -194,5 +212,9 @@ public final class AppConfig {
 
     public long getTokenTtlMinutes() {
         return tokenTtlMinutes;
+    }
+
+    public long getInviteTtlMinutes() {
+        return inviteTtlMinutes;
     }
 }

@@ -93,6 +93,24 @@ class HealthSmokeTest {
         assertTrue(shortSecret.getMessage().contains("at least 32"));
     }
 
+    @Test
+    void inviteTtlDefaultsAndValidates() {
+        AppConfig defaults = AppConfig.from(Map.of(
+                "KIWI_DB_PASSWORD", "test-password",
+                "KIWI_JWT_SECRET", JWT_SECRET));
+        assertEquals(1440L, defaults.getInviteTtlMinutes());
+
+        AppConfig custom = AppConfig.from(Map.of(
+                "KIWI_DB_PASSWORD", "test-password",
+                "KIWI_JWT_SECRET", JWT_SECRET,
+                "KIWI_INVITE_TTL_MIN", "60"));
+        assertEquals(60L, custom.getInviteTtlMinutes());
+
+        assertThrows(IllegalArgumentException.class, () -> AppConfig.of(
+                8080, "jdbc:postgresql://localhost:5432/mydb", "postgres",
+                "test-password", JWT_SECRET, Path.of("."), 1440, 0));
+    }
+
     private static URI uri(int port, String path) {
         return URI.create("http://127.0.0.1:" + port + path);
     }
