@@ -147,6 +147,25 @@ class KeyHttpIntegrationTest {
     }
 
     @Test
+    void anyAuthenticatedUserCanFetchAnotherUsersBundle() throws Exception {
+        long ownerId = register();
+        String ownerToken = login();
+        putBundle(ownerToken, "owner-identity", "owner-signed", "owner-signature");
+
+        String otherUsername = uniqueUsername();
+        register(otherUsername);
+        String otherToken = login(otherUsername);
+
+        HttpResponse<String> response = get("/api/keys/bundle/" + ownerId, otherToken);
+        assertEquals(200, response.statusCode());
+        JsonObject data = json(response).getAsJsonObject("data");
+        assertEquals(ownerId, data.get("userId").getAsLong());
+        assertEquals("owner-identity", data.get("identityKey").getAsString());
+        assertEquals("owner-signed", data.get("signedPreKey").getAsString());
+        assertEquals("owner-signature", data.get("preKeySignature").getAsString());
+    }
+
+    @Test
     void missingBundleAndSoftDeletedUserReturnNotFound() throws Exception {
         long ownerId = register();
         String ownerToken = login();

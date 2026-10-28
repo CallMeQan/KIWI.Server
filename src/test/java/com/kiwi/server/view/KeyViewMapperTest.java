@@ -21,10 +21,10 @@ class KeyViewMapperTest {
 
         KeyBundleResponse response = KeyViewMapper.toResponse(bundle);
 
-        assertEquals(7L, response.userId());
-        assertEquals("  identity  ", response.identityKey());
-        assertEquals("signed+/=", response.signedPreKey());
-        assertEquals("signature\nvalue", response.preKeySignature());
-        assertEquals(updatedAt, response.updatedAt());
+        assertEquals(7L, response.getUserId());
+        assertEquals("  identity  ", response.getIdentityKey());
+        assertEquals("signed+/=", response.getSignedPreKey());
+        assertEquals("signature\nvalue", response.getPreKeySignature());
+        assertEquals(updatedAt, response.getUpdatedAt());
     }
 }
