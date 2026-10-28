@@ -50,9 +50,11 @@ class JwtTokenServiceTest {
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         String token = tokenService.issue(1L, "alice", UUID.randomUUID(),
                 now, now.plus(1, ChronoUnit.HOURS));
-        char last = token.charAt(token.length() - 1);
-        String tampered = token.substring(0, token.length() - 1)
-                + (last == 'a' ? 'b' : 'a');
+        int signatureStart = token.lastIndexOf('.') + 1;
+        char original = token.charAt(signatureStart);
+        String tampered = token.substring(0, signatureStart)
+                + (original == 'A' ? 'B' : 'A')
+                + token.substring(signatureStart + 1);
 
         assertThrows(UnauthorizedException.class, () -> tokenService.parse(tampered));
     }
