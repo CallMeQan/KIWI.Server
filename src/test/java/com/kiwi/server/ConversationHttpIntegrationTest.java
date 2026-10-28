@@ -1,0 +1,255 @@
+package com.kiwi.server;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.kiwi.server.config.AppConfig;
+import com.kiwi.server.config.Database;
+import com.kiwi.server.dao.ConversationDao;
+import com.kiwi.server.dao.ConversationDaoImpl;
+import com.kiwi.server.model.ConversationMember;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.sql.PreparedStatement;
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+class ConversationHttpIntegrationTest {
+    private static final String JWT_SECRET = "0123456789abcdef0123456789abcdef";
+    private static final String PASSWORD = "correct horse battery staple";
+
+    private AppConfig config;
+    private Database database;
+    private ConversationDao conversationDao;
+    private Main app;
+    private HttpClient client;
+    private String baseUrl;
+    private String aliceName;
+    private String bobName;
+    private String charlieName;
+    private long aliceId;
+    private long bobId;
+    private long charlieId;
+    private String aliceToken;
+    private String bobToken;
+    private String charlieToken;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        String url = System.getenv("KIWI_TEST_DB_URL");
+        String user = System.getenv("KIWI_TEST_DB_USER");
+        String password = System.getenv("KIWI_TEST_DB_PASSWORD");
+
+        assumeTrue(url != null && !url.isBlank()
+                        && user != null && !user.isBlank()
+                        && password != null && !password.isBlank(),
+                "KIWI_TEST_DB_URL, KIWI_TEST_DB_USER, and "
+                        + "KIWI_TEST_DB_PASSWORD are not set");
+
+        config = AppConfig.of(0, url, user, password, JWT_SECRET, Path.of("."), 1440);
+        database = new Database(config);
+        conversationDao = new ConversationDaoImpl(database);
+        app = new Main(config);
+        app.start();
+        baseUrl = "http://127.0.0.1:" + app.getPort();
+        client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5))
+                .build();
+
+        aliceName = uniqueUsername("alice");
+        bobName = uniqueUsername("bob");
+        charlieName = uniqueUsername("charlie");
+        aliceId = registerAndLogin(aliceName).userId;
+        bobId = registerAndLogin(bobName).userId;
+        charlieId = registerAndLogin(charlieName).userId;
+        aliceToken = login(aliceName);
+        bobToken = login(bobName);
+        charlieToken = login(charlieName);
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (app != null) {
+            try {
+                app.stop();
+            } catch (Exception ignored) {
+                // The assertions already report the actual failure.
+            }
+        }
+        if (database != null) {
+            for (long userId : List.of(aliceId, bobId, charlieId)) {
+                if (userId <= 0) {
+                    continue;
+                }
+                database.withConnection(connection -> {
+                    try (PreparedStatement statement = connection.prepareStatement(
+                            "DELETE FROM conversations WHERE conversation_id IN "
+                                    + "(SELECT conversation_id FROM conversation_members "
+                                    + "WHERE user_id = ?)")) {
+                        statement.setLong(1, userId);
+                        statement.executeUpdate();
+                    }
+                    return null;
+                });
+            }
+            for (String username : List.of(aliceName, bobName, charlieName)) {
+                if (username == null) {
+                    continue;
+                }
+                database.withConnection(connection -> {
+                    try (PreparedStatement statement = connection.prepareStatement(
+                            "DELETE FROM users WHERE username = ?")) {
+                        statement.setString(1, username);
+                        statement.executeUpdate();
+                    }
+                    return null;
+                });
+            }
+        }
+    }
+
+    @Test
+    void directAndGroupRoutesUseTheEnvelopeAndEnforceMembership() throws Exception {
+        HttpResponse<String> direct = post("/api/conversations/direct", aliceToken,
+                "{\"peerId\":" + bobId + "}");
+        assertEquals(200, direct.statusCode());
+        JsonObject directData = data(direct);
+        long directId = directData.get("conversationId").getAsLong();
+        assertEquals("DIRECT", directData.get("type").getAsString());
+        assertEquals(ConversationMember.ROLE_MEMBER,
+                directData.get("myRole").getAsString());
+        assertEquals(2, directData.getAsJsonArray("memberIds").size());
+        assertTrue(directData.get("encryptedMeta").isJsonNull());
+
+        HttpResponse<String> directAgain = post("/api/conversations/direct", aliceToken,
+                "{\"peerId\":" + bobId + "}");
+        assertEquals(200, directAgain.statusCode());
+        assertEquals(directId, data(directAgain).get("conversationId").getAsLong());
+
+        HttpResponse<String> bobDirect = get("/api/conversations/" + directId, bobToken);
+        assertEquals(200, bobDirect.statusCode());
+
+        String meta = "  opaque-group-meta\nwith padding  ";
+        HttpResponse<String> group = post("/api/conversations/group", aliceToken,
+                JsonUtil.json("encryptedMeta", meta));
+        assertEquals(201, group.statusCode());
+        JsonObject groupData = data(group);
+        long groupId = groupData.get("conversationId").getAsLong();
+        assertEquals("GROUP", groupData.get("type").getAsString());
+        assertEquals(ConversationMember.ROLE_OWNER, groupData.get("myRole").getAsString());
+        assertEquals(meta, groupData.get("encryptedMeta").getAsString());
+
+        conversationDao.addMember(groupId, bobId,
+                ConversationMember.ROLE_MEMBER, 0L, 0L);
+        assertEquals(200, get("/api/conversations/" + groupId, bobToken).statusCode());
+        assertEquals(403, put("/api/conversations/" + groupId + "/meta", bobToken,
+                JsonUtil.json("encryptedMeta", "bob-meta")).statusCode());
+        assertEquals(403, get("/api/conversations/" + groupId, charlieToken).statusCode());
+        assertEquals(401, get("/api/conversations/" + groupId, null).statusCode());
+
+        HttpResponse<String> list = get("/api/conversations", aliceToken);
+        assertEquals(200, list.statusCode());
+        JsonArray conversations = body(list).getAsJsonArray("data");
+        assertTrue(conversations.size() >= 2);
+
+        String updatedMeta = "  second-meta\n";
+        HttpResponse<String> update = put("/api/conversations/" + groupId + "/meta",
+                aliceToken, JsonUtil.json("encryptedMeta", updatedMeta));
+        assertEquals(200, update.statusCode());
+        assertEquals(updatedMeta, data(update).get("encryptedMeta").getAsString());
+
+        assertEquals(400, get("/api/conversations/not-a-number", aliceToken).statusCode());
+        assertEquals(404, get("/api/conversations/999999999", aliceToken).statusCode());
+    }
+
+    private Registration registerAndLogin(String username) throws Exception {
+        String body = JsonUtil.json("username", username, "password", PASSWORD);
+        HttpResponse<String> register = post("/api/auth/register", null, body);
+        assertEquals(201, register.statusCode());
+        return new Registration(data(register).get("userId").getAsLong());
+    }
+
+    private String login(String username) throws Exception {
+        String body = JsonUtil.json("username", username, "password", PASSWORD);
+        HttpResponse<String> login = post("/api/auth/login", null, body);
+        assertEquals(200, login.statusCode());
+        return data(login).get("token").getAsString();
+    }
+
+    private HttpResponse<String> post(String path, String token, String body)
+            throws Exception {
+        return send(path, token, "POST", body);
+    }
+
+    private HttpResponse<String> put(String path, String token, String body)
+            throws Exception {
+        return send(path, token, "PUT", body);
+    }
+
+    private HttpResponse<String> get(String path, String token) throws Exception {
+        return send(path, token, "GET", null);
+    }
+
+    private HttpResponse<String> send(String path, String token, String method,
+                                      String body) throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(baseUrl + path))
+                .timeout(Duration.ofSeconds(10));
+        if (token != null) {
+            builder.header("Authorization", "Bearer " + token);
+        }
+        if (body != null) {
+            builder.header("Content-Type", "application/json");
+        }
+        builder.method(method, body == null
+                ? HttpRequest.BodyPublishers.noBody()
+                : HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
+        return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static JsonObject body(HttpResponse<String> response) {
+        return JsonParser.parseString(response.body()).getAsJsonObject();
+    }
+
+    private static JsonObject data(HttpResponse<String> response) {
+        return body(response).getAsJsonObject("data");
+    }
+
+    private static String uniqueUsername(String prefix) {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+        return prefix + "_" + suffix;
+    }
+
+    private record Registration(long userId) {
+    }
+
+    private static final class JsonUtil {
+        private JsonUtil() {
+        }
+
+        static String json(String key, String value) {
+            JsonObject object = new JsonObject();
+            object.addProperty(key, value);
+            return object.toString();
+        }
+
+        static String json(String key1, String value1, String key2, String value2) {
+            JsonObject object = new JsonObject();
+            object.addProperty(key1, value1);
+            object.addProperty(key2, value2);
+            return object.toString();
+        }
+    }
+}

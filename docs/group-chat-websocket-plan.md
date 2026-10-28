@@ -1082,6 +1082,15 @@ src/main/java/com/kiwi/server/
 
 Do not start a stage until the previous gate passes.
 
+Progress:
+
+- [x] Stage 0 - Schema and contract
+- [x] Stage 1 - Conversation core
+- [ ] Stage 2 - Invites and group lifecycle
+- [ ] Stage 3 - Messages over HTTP
+- [ ] Stage 4 - WebSocket
+- [ ] Stage 5 - Hardening and acceptance
+
 ### Stage 0 — Schema and contract
 
 **Deliverables**

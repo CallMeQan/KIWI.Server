@@ -9,6 +9,8 @@ import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.AuthSessionDao;
 import com.kiwi.server.dao.AuthSessionDaoImpl;
+import com.kiwi.server.dao.ConversationDao;
+import com.kiwi.server.dao.ConversationDaoImpl;
 import com.kiwi.server.dao.DeliveryTokenDao;
 import com.kiwi.server.dao.DeliveryTokenDaoImpl;
 import com.kiwi.server.dao.FileAttachmentDao;
@@ -22,10 +24,13 @@ import com.kiwi.server.dao.UserDaoImpl;
 import com.kiwi.server.delivery.DeliveryTokenService;
 import com.kiwi.server.delivery.DeliveryTokenServiceImpl;
 import com.kiwi.server.http.AuthServlet;
+import com.kiwi.server.http.ConversationServlet;
 import com.kiwi.server.http.FileServlet;
 import com.kiwi.server.http.HealthServlet;
 import com.kiwi.server.http.KeyBundleServlet;
 import com.kiwi.server.http.NotFoundServlet;
+import com.kiwi.server.service.ConversationService;
+import com.kiwi.server.service.ConversationServiceImpl;
 import com.kiwi.server.service.FileService;
 import com.kiwi.server.service.FileServiceImpl;
 import com.kiwi.server.service.KeyService;
@@ -77,6 +82,7 @@ public final class Main {
         ProfileDao profileDao = new ProfileDaoImpl(database);
         AuthSessionDao sessionDao = new AuthSessionDaoImpl(database);
         KeyBundleDao keyBundleDao = new KeyBundleDaoImpl(database);
+        ConversationDao conversationDao = new ConversationDaoImpl(database);
         FileAttachmentDao fileAttachmentDao = new FileAttachmentDaoImpl(database);
         DeliveryTokenDao deliveryTokenDao = new DeliveryTokenDaoImpl(database);
         AuthService authService = new AuthServiceImpl(database, userDao, profileDao,
@@ -84,6 +90,8 @@ public final class Main {
                 new JwtTokenService(config.getJwtSecret(), JWT_ISSUER),
                 config.getTokenTtlMinutes());
         KeyService keyService = new KeyServiceImpl(keyBundleDao);
+        ConversationService conversationService = new ConversationServiceImpl(
+                database, conversationDao, userDao);
         FileService fileService = new FileServiceImpl(fileAttachmentDao,
                 config.getUploadDir(), AppConfig.MAX_FILE_BYTES);
         DeliveryTokenService deliveryTokenService = new DeliveryTokenServiceImpl(
@@ -104,6 +112,10 @@ public final class Main {
         If user forget password = lost account forever, true E2EE server blind
          */
         context.addServlet(new ServletHolder(new AuthServlet(authService)), "/api/auth/*");
+
+        // Conversations: direct/group create, list, get, owner metadata update.
+        context.addServlet(new ServletHolder(new ConversationServlet(conversationService)),
+                "/api/conversations/*");
 
         // Key bundle: PUT /api/keys/bundle, GET /api/keys/bundle/:userId
         // Compatibility alias: GET /api/keys/:userId
