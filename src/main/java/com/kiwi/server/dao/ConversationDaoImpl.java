@@ -45,6 +45,8 @@ public final class ConversationDaoImpl implements ConversationDao {
                     + "direct_user_high, last_msg_id, created_at "
                     + "FROM conversations "
                     + "WHERE type = 'DIRECT' AND direct_user_low = ? AND direct_user_high = ?";
+    private static final String LOCK_CONVERSATION_SQL =
+            "SELECT 1 FROM conversations WHERE conversation_id = ? FOR UPDATE";
     private static final String ADD_MEMBER_SQL =
             "INSERT INTO conversation_members "
                     + "(conversation_id, user_id, role, last_delivered_msg_id, "
@@ -181,6 +183,20 @@ public final class ConversationDaoImpl implements ConversationDao {
                     return resultSet.next()
                             ? Optional.of(mapConversation(resultSet))
                             : Optional.empty();
+                }
+            }
+        });
+    }
+
+    @Override
+    public boolean lockConversation(long conversationId) {
+        logger.debug("Locking conversation conversationId={}", conversationId);
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement =
+                         connection.prepareStatement(LOCK_CONVERSATION_SQL)) {
+                statement.setLong(1, conversationId);
+                try (ResultSet resultSet = statement.executeQuery()) {
+                    return resultSet.next();
                 }
             }
         });

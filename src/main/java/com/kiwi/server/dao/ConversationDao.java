@@ -19,6 +19,12 @@ public interface ConversationDao {
 
     Optional<Conversation> findDirectByPair(long lowUserId, long highUserId);
 
+    /**
+     * Locks the conversation row for the current transaction. Returns false
+     * when the row does not exist.
+     */
+    boolean lockConversation(long conversationId);
+
     boolean addMember(long conversationId, long userId, String role,
                       long initialCursor, long historyFloorMsgId);
 

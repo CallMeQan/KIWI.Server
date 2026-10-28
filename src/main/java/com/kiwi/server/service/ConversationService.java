@@ -15,4 +15,10 @@ public interface ConversationService {
 
     ConversationDetails updateMeta(long callerId, long conversationId,
                                    String encryptedMeta);
+
+    void leave(long callerId, long conversationId);
+
+    KickResult kick(long callerId, long conversationId, long targetUserId);
+
+    void deleteGroup(long callerId, long conversationId);
 }

@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SecurityInvariantTest {
     private static final Path SOURCE_ROOT = Path.of("src/main/java/com/kiwi/server");
     private static final Set<String> SCANNED_PACKAGES = Set.of(
-            "service", "http", "dao", "delivery");
+            "service", "http", "dao", "delivery", "invite");
     private static final List<String> FORBIDDEN_IMPORTS = List.of(
             "javax.crypto.Cipher",
             "java.security.Signature",
@@ -27,7 +27,8 @@ class SecurityInvariantTest {
             "java.security.MessageDigest",
             "java.util.Base64.getDecoder",
             "java.util.Base64.getMimeDecoder");
-    private static final String ALLOWED_HASHER = "TokenHasher.java";
+    private static final Set<String> ALLOWED_HASHERS = Set.of(
+            "TokenHasher.java", "InviteCodeGenerator.java");
 
     @Test
     void noContentCryptoOutsideTheTokenHasher() throws IOException {
@@ -53,7 +54,7 @@ class SecurityInvariantTest {
     }
 
     private static void scan(Path file, List<String> violations) throws IOException {
-        boolean hasher = ALLOWED_HASHER.equals(file.getFileName().toString());
+        boolean hasher = ALLOWED_HASHERS.contains(file.getFileName().toString());
         String source = Files.readString(file);
         for (String forbidden : FORBIDDEN_IMPORTS) {
             if (hasher && "java.security.MessageDigest".equals(forbidden)) {

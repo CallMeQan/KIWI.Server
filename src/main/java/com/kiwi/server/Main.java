@@ -15,6 +15,8 @@ import com.kiwi.server.dao.DeliveryTokenDao;
 import com.kiwi.server.dao.DeliveryTokenDaoImpl;
 import com.kiwi.server.dao.FileAttachmentDao;
 import com.kiwi.server.dao.FileAttachmentDaoImpl;
+import com.kiwi.server.dao.GroupInviteCodeDao;
+import com.kiwi.server.dao.GroupInviteCodeDaoImpl;
 import com.kiwi.server.dao.KeyBundleDao;
 import com.kiwi.server.dao.KeyBundleDaoImpl;
 import com.kiwi.server.dao.ProfileDao;
@@ -29,12 +31,16 @@ import com.kiwi.server.http.FileServlet;
 import com.kiwi.server.http.HealthServlet;
 import com.kiwi.server.http.KeyBundleServlet;
 import com.kiwi.server.http.NotFoundServlet;
+import com.kiwi.server.invite.GroupInviteService;
+import com.kiwi.server.invite.GroupInviteServiceImpl;
+import com.kiwi.server.service.ConversationEventPublisher;
 import com.kiwi.server.service.ConversationService;
 import com.kiwi.server.service.ConversationServiceImpl;
 import com.kiwi.server.service.FileService;
 import com.kiwi.server.service.FileServiceImpl;
 import com.kiwi.server.service.KeyService;
 import com.kiwi.server.service.KeyServiceImpl;
+import com.kiwi.server.service.NoopConversationEventPublisher;
 import jakarta.servlet.DispatcherType;
 import org.eclipse.jetty.ee10.servlet.FilterHolder;
 import org.eclipse.jetty.ee10.servlet.ServletContextHandler;
@@ -83,6 +89,7 @@ public final class Main {
         AuthSessionDao sessionDao = new AuthSessionDaoImpl(database);
         KeyBundleDao keyBundleDao = new KeyBundleDaoImpl(database);
         ConversationDao conversationDao = new ConversationDaoImpl(database);
+        GroupInviteCodeDao inviteCodeDao = new GroupInviteCodeDaoImpl(database);
         FileAttachmentDao fileAttachmentDao = new FileAttachmentDaoImpl(database);
         DeliveryTokenDao deliveryTokenDao = new DeliveryTokenDaoImpl(database);
         AuthService authService = new AuthServiceImpl(database, userDao, profileDao,
@@ -90,8 +97,13 @@ public final class Main {
                 new JwtTokenService(config.getJwtSecret(), JWT_ISSUER),
                 config.getTokenTtlMinutes());
         KeyService keyService = new KeyServiceImpl(keyBundleDao);
+        ConversationEventPublisher eventPublisher =
+                new NoopConversationEventPublisher();
         ConversationService conversationService = new ConversationServiceImpl(
-                database, conversationDao, userDao);
+                database, conversationDao, userDao, inviteCodeDao, eventPublisher);
+        GroupInviteService groupInviteService = new GroupInviteServiceImpl(
+                database, conversationDao, inviteCodeDao, eventPublisher,
+                config.getInviteTtlMinutes());
         FileService fileService = new FileServiceImpl(fileAttachmentDao,
                 config.getUploadDir(), AppConfig.MAX_FILE_BYTES);
         DeliveryTokenService deliveryTokenService = new DeliveryTokenServiceImpl(
@@ -114,8 +126,8 @@ public final class Main {
         context.addServlet(new ServletHolder(new AuthServlet(authService)), "/api/auth/*");
 
         // Conversations: direct/group create, list, get, owner metadata update.
-        context.addServlet(new ServletHolder(new ConversationServlet(conversationService)),
-                "/api/conversations/*");
+        context.addServlet(new ServletHolder(new ConversationServlet(
+                conversationService, groupInviteService)), "/api/conversations/*");
 
         // Key bundle: PUT /api/keys/bundle, GET /api/keys/bundle/:userId
         // Compatibility alias: GET /api/keys/:userId

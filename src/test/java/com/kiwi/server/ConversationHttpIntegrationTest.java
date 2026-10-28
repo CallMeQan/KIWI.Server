@@ -175,6 +175,53 @@ class ConversationHttpIntegrationTest {
         assertEquals(404, get("/api/conversations/999999999", aliceToken).statusCode());
     }
 
+    @Test
+    void inviteJoinLeaveKickAndDeleteFlow() throws Exception {
+        long groupId = data(post("/api/conversations/group", aliceToken,
+                JsonUtil.json("encryptedMeta", "group-meta")))
+                .get("conversationId").getAsLong();
+
+        HttpResponse<String> mint = post("/api/conversations/" + groupId + "/invites",
+                aliceToken, null);
+        assertEquals(201, mint.statusCode());
+        assertEquals("no-store", mint.headers().firstValue("Cache-Control").orElse(null));
+        String code = data(mint).get("code").getAsString();
+        assertEquals(12, code.length());
+
+        assertEquals(200, post("/api/conversations/join", bobToken,
+                JsonUtil.json("code", code)).statusCode());
+        assertEquals(200, post("/api/conversations/join", charlieToken,
+                JsonUtil.json("code", code)).statusCode());
+        assertEquals(403, post("/api/conversations/" + groupId + "/invites",
+                bobToken, null).statusCode());
+        assertEquals(403, delete("/api/conversations/" + groupId, charlieToken)
+                .statusCode());
+
+        assertEquals(200, post("/api/conversations/" + groupId + "/leave",
+                bobToken, null).statusCode());
+        assertEquals(403, get("/api/conversations/" + groupId, bobToken).statusCode());
+
+        assertEquals(200, delete("/api/conversations/" + groupId + "/invites",
+                aliceToken).statusCode());
+        assertEquals(404, post("/api/conversations/join", bobToken,
+                JsonUtil.json("code", code)).statusCode());
+
+        HttpResponse<String> secondMint = post(
+                "/api/conversations/" + groupId + "/invites", aliceToken, null);
+        assertEquals(201, secondMint.statusCode());
+        String secondCode = data(secondMint).get("code").getAsString();
+        HttpResponse<String> kick = delete(
+                "/api/conversations/" + groupId + "/members/" + charlieId, aliceToken);
+        assertEquals(200, kick.statusCode());
+        assertTrue(data(kick).get("inviteRevoked").getAsBoolean());
+        assertEquals(403, get("/api/conversations/" + groupId, charlieToken).statusCode());
+        assertEquals(404, post("/api/conversations/join", charlieToken,
+                JsonUtil.json("code", secondCode)).statusCode());
+
+        assertEquals(200, delete("/api/conversations/" + groupId, aliceToken).statusCode());
+        assertEquals(404, get("/api/conversations/" + groupId, aliceToken).statusCode());
+    }
+
     private Registration registerAndLogin(String username) throws Exception {
         String body = JsonUtil.json("username", username, "password", PASSWORD);
         HttpResponse<String> register = post("/api/auth/register", null, body);
@@ -201,6 +248,10 @@ class ConversationHttpIntegrationTest {
 
     private HttpResponse<String> get(String path, String token) throws Exception {
         return send(path, token, "GET", null);
+    }
+
+    private HttpResponse<String> delete(String path, String token) throws Exception {
+        return send(path, token, "DELETE", null);
     }
 
     private HttpResponse<String> send(String path, String token, String method,

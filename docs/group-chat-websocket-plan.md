@@ -1086,7 +1086,7 @@ Progress:
 
 - [x] Stage 0 - Schema and contract
 - [x] Stage 1 - Conversation core
-- [ ] Stage 2 - Invites and group lifecycle
+- [x] Stage 2 - Invites and group lifecycle
 - [ ] Stage 3 - Messages over HTTP
 - [ ] Stage 4 - WebSocket
 - [ ] Stage 5 - Hardening and acceptance
