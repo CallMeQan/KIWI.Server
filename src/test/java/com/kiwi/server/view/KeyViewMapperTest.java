@@ -14,17 +14,15 @@ class KeyViewMapperTest {
         Instant updatedAt = Instant.parse("2026-10-27T12:00:00Z");
         KeyBundle bundle = new KeyBundle();
         bundle.setUserId(7L);
-        bundle.setIdentityKey("  identity  ");
-        bundle.setSignedPreKey("signed+/=");
-        bundle.setPreKeySignature("signature\nvalue");
+        bundle.setEncryptionPublicKey("  encryption  ");
+        bundle.setIdentitySigningPublicKey("signing\nvalue");
         bundle.setUpdatedAt(updatedAt);
 
         KeyBundleResponse response = KeyViewMapper.toResponse(bundle);
 
         assertEquals(7L, response.getUserId());
-        assertEquals("  identity  ", response.getIdentityKey());
-        assertEquals("signed+/=", response.getSignedPreKey());
-        assertEquals("signature\nvalue", response.getPreKeySignature());
+        assertEquals("  encryption  ", response.getEncryptionPublicKey());
+        assertEquals("signing\nvalue", response.getIdentitySigningPublicKey());
         assertEquals(updatedAt, response.getUpdatedAt());
     }
 }

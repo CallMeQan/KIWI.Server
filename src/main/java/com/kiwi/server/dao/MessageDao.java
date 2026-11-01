@@ -6,7 +6,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface MessageDao {
-    Optional<Message> findByClientMsgId(long conversationId, String clientMsgId);
+    Optional<Message> findByClientMsgId(long conversationId, long senderId,
+                                        Long recipientId, String clientMsgId);
 
     /**
      * Inserts when the client message ID is new. An empty result means the
@@ -14,7 +15,15 @@ public interface MessageDao {
      */
     Optional<Message> insertIfAbsent(Message message);
 
-    List<Message> findAfter(long conversationId, long afterMessageId, int limit);
+    /**
+     * Per-conversation history read. SENDER_KEY rows addressed to another
+     * member are never returned.
+     */
+    List<Message> findAfter(long conversationId, long viewerUserId,
+                            long afterMessageId, int limit);
 
-    boolean advanceCursor(long conversationId, long userId, long messageId);
+    /**
+     * Global sync stream across every conversation the user belongs to.
+     */
+    List<Message> findSyncAfter(long userId, long afterMessageId, int limit);
 }

@@ -86,23 +86,27 @@ class AuthHttpIntegrationTest {
     @Test
     void registerLoginMeLogoutFlow() throws Exception {
         HttpResponse<String> register = post("/api/auth/register", null,
-                credentials(username, PASSWORD));
+                registration(username, PASSWORD));
         assertEquals(201, register.statusCode());
         JsonObject registerBody = json(register);
         assertTrue(registerBody.get("success").getAsBoolean());
         JsonObject registered = registerBody.getAsJsonObject("data");
         long userId = registered.get("userId").getAsLong();
         assertEquals(username, registered.get("username").getAsString());
-        assertTrue(registered.get("displayName").isJsonNull());
-        assertNotNull(registered.get("createdAt").getAsString());
-        assertFalse(registerBody.has("token"));
+        assertFalse(registered.get("token").getAsString().isBlank());
+        assertEquals("Bearer", registered.get("tokenType").getAsString());
+        assertNotNull(registered.get("expiresAt").getAsString());
         assertFalse(register.body().contains("$2a$"));
 
         assertEquals(1, countUsers(userId));
         assertEquals(1, countProfiles(userId));
+        assertEquals(1, countKeyBundles(userId));
+
+        String registerToken = registered.get("token").getAsString();
+        assertEquals(200, get("/api/auth/me", registerToken).statusCode());
 
         HttpResponse<String> duplicate = post("/api/auth/register", null,
-                credentials(username, PASSWORD));
+                registration(username, PASSWORD));
         assertEquals(409, duplicate.statusCode());
 
         HttpResponse<String> wrongPassword = post("/api/auth/login", null,
@@ -148,7 +152,7 @@ class AuthHttpIntegrationTest {
     @Test
     void secondLoginRevokesFirstToken() throws Exception {
         assertEquals(201, post("/api/auth/register", null,
-                credentials(username, PASSWORD)).statusCode());
+                registration(username, PASSWORD)).statusCode());
 
         String firstToken = loginToken();
         String secondToken = loginToken();
@@ -160,7 +164,7 @@ class AuthHttpIntegrationTest {
     @Test
     void filterRejectsMissingMalformedExpiredAndTamperedTokens() throws Exception {
         assertEquals(201, post("/api/auth/register", null,
-                credentials(username, PASSWORD)).statusCode());
+                registration(username, PASSWORD)).statusCode());
         String token = loginToken();
 
         assertUnauthorized(get("/api/auth/me", null));
@@ -191,7 +195,7 @@ class AuthHttpIntegrationTest {
         assertFalse(json(badJson).get("success").getAsBoolean());
 
         HttpResponse<String> shortPassword = post("/api/auth/register", null,
-                credentials(username, "short"));
+                registration(username, "short"));
         assertEquals(400, shortPassword.statusCode());
 
         HttpResponse<String> wrongMethod = get("/api/auth/register", null);
@@ -199,7 +203,7 @@ class AuthHttpIntegrationTest {
         assertEquals("POST", wrongMethod.headers().firstValue("Allow").orElse(null));
 
         assertEquals(201, post("/api/auth/register", null,
-                credentials(username, PASSWORD)).statusCode());
+                registration(username, PASSWORD)).statusCode());
         String token = loginToken();
 
         HttpResponse<String> meWrongMethod = post("/api/auth/me", token, null);
@@ -232,6 +236,19 @@ class AuthHttpIntegrationTest {
         return database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(
                     "SELECT count(*) FROM profiles WHERE user_id = ?")) {
+                statement.setLong(1, userId);
+                try (var resultSet = statement.executeQuery()) {
+                    resultSet.next();
+                    return resultSet.getLong(1);
+                }
+            }
+        });
+    }
+
+    private long countKeyBundles(long userId) {
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT count(*) FROM key_bundles WHERE user_id = ?")) {
                 statement.setLong(1, userId);
                 try (var resultSet = statement.executeQuery()) {
                     resultSet.next();
@@ -282,6 +299,14 @@ class AuthHttpIntegrationTest {
 
     private static Map<String, String> credentials(String username, String password) {
         return Map.of("username", username, "password", password);
+    }
+
+    private static Map<String, String> registration(String username, String password) {
+        return Map.of(
+                "username", username,
+                "password", password,
+                "encryptionPublicKey", "encryption-key-" + username,
+                "identitySigningPublicKey", "signing-key-" + username);
     }
 
     private static String uniqueUsername() {

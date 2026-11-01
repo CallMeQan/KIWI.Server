@@ -8,6 +8,9 @@ import java.time.Instant;
 public class Message {
     private long messageId;
     private long conversationId;
+    private long senderId;
+    private Long recipientId;
+    private Long epoch;
     private String ciphertext;
     private String iv;
     private String messageType;
@@ -28,6 +31,30 @@ public class Message {
 
     public void setConversationId(long conversationId) {
         this.conversationId = conversationId;
+    }
+
+    public long getSenderId() {
+        return senderId;
+    }
+
+    public void setSenderId(long senderId) {
+        this.senderId = senderId;
+    }
+
+    public Long getRecipientId() {
+        return recipientId;
+    }
+
+    public void setRecipientId(Long recipientId) {
+        this.recipientId = recipientId;
+    }
+
+    public Long getEpoch() {
+        return epoch;
+    }
+
+    public void setEpoch(Long epoch) {
+        this.epoch = epoch;
     }
 
     public String getCiphertext() {

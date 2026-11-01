@@ -13,6 +13,7 @@ import java.util.concurrent.ScheduledFuture;
  */
 final class WsSession {
     private final Session session;
+    private final UUID connectionId = UUID.randomUUID();
     private final long userId;
     private final UUID sessionId;
     private final String token;
@@ -31,6 +32,14 @@ final class WsSession {
 
     Session session() {
         return session;
+    }
+
+    /**
+     * Unique per socket. Two sockets may share one login session, so this is the
+     * identity used to exclude the submitting socket from a push.
+     */
+    UUID connectionId() {
+        return connectionId;
     }
 
     long userId() {

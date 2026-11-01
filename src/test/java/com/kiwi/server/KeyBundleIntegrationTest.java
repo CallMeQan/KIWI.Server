@@ -73,27 +73,24 @@ class KeyBundleIntegrationTest {
     @Test
     void uploadStoresExactStringsAndReplacesTheWholeBundle() throws Exception {
         KeyBundle first = keyService.upload(userId,
-                "  identity-key  ", "signed-pre-key+/=", "signature-value");
+                "  encryption-key  ", "signing-key+/=");
 
         assertEquals(userId, first.getUserId());
-        assertEquals("  identity-key  ", first.getIdentityKey());
-        assertEquals("signed-pre-key+/=", first.getSignedPreKey());
-        assertEquals("signature-value", first.getPreKeySignature());
+        assertEquals("  encryption-key  ", first.getEncryptionPublicKey());
+        assertEquals("signing-key+/=", first.getIdentitySigningPublicKey());
         Instant firstUpdatedAt = first.getUpdatedAt();
 
         Thread.sleep(10L);
         KeyBundle second = keyService.upload(userId,
-                "identity-2", "signed-2", "signature-2");
+                "encryption-2", "signing-2");
 
-        assertEquals("identity-2", second.getIdentityKey());
-        assertEquals("signed-2", second.getSignedPreKey());
-        assertEquals("signature-2", second.getPreKeySignature());
+        assertEquals("encryption-2", second.getEncryptionPublicKey());
+        assertEquals("signing-2", second.getIdentitySigningPublicKey());
         assertTrue(second.getUpdatedAt().isAfter(firstUpdatedAt));
 
         KeyBundle fetched = keyService.get(userId);
-        assertEquals("identity-2", fetched.getIdentityKey());
-        assertEquals("signed-2", fetched.getSignedPreKey());
-        assertEquals("signature-2", fetched.getPreKeySignature());
+        assertEquals("encryption-2", fetched.getEncryptionPublicKey());
+        assertEquals("signing-2", fetched.getIdentitySigningPublicKey());
         assertEquals(second.getUpdatedAt(), fetched.getUpdatedAt());
         assertEquals(1, countBundles());
     }
@@ -106,7 +103,7 @@ class KeyBundleIntegrationTest {
 
     @Test
     void softDeletedUserReturnsNotFound() {
-        keyService.upload(userId, "identity", "signed", "signature");
+        keyService.upload(userId, "encryption", "signing");
         database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(
                     "UPDATE users SET deleted_at = now() WHERE id = ?")) {

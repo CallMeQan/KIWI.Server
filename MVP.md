@@ -1,332 +1,196 @@
-# MVP.md — KIWI Server (Server-Side Only)
+# MVP.md — KIWI Server
 
-WARNING FOR AI AGENT: THIS FILE IS OUTDATED. ONLY FOR REFERENCE. TAKE schema.sql AS BASE FOR EVERYTHING
+**Status:** implemented against `expected_flow.md`.
+**Authority:** `expected_flow.md` > this document.
 
-**Current-contract corrections (2026-10-27).** The sections below are historical.
-Where they disagree, `schema.sql` and `docs/key-bundle-and-file-attachments-plan.md`
-win:
+KIWI is the server half of a university E2EE messaging project ("OOP with
+Java"). It relays and stores encrypted data without accessing plaintext or
+private keys. It is a learning project, not a production service.
 
-- The database is PostgreSQL 18, not Oracle.
-- Authentication is implemented and documented in `docs/auth/README.md`.
-- `key_bundles` stores only `identity_key`, `signed_pre_key`, and
-  `pre_key_signature`. There are no one-time pre-keys and no consume endpoint.
-- Key bundle routes are `PUT /api/keys/bundle` and
-  `GET /api/keys/bundle/{userId}`. `GET /api/keys/{userId}` is a temporary alias.
-- `file_attachments` has no `uploader_id`. Uploads are authorized by a
-  single-use delivery token from `POST /api/files/token`; the upload itself is
-  `POST /api/files` with `Authorization: Delivery <token>`.
-- `messages` has no `sender_id` and no `delivered` flag. Delivery state lives in
-  `conversation_members.last_delivered_msg_id`.
+## 1. Scope
 
-## 1. What This Product Is
+Implemented:
 
-The KIWI server is a **blind relay and storage cabinet** for an end-to-end encrypted messaging app. It:
+- Register with username, password, encryption public key, identity signing
+  public key; one transaction; returns 201 with an access JWT.
+- Login, logout, current account; one active session per user; logout closes
+  the WebSocket.
+- Two-key public bundles: `encryptionPublicKey`, `identitySigningPublicKey`.
+- Direct conversations: idempotent, race-safe for the same pair.
+- Groups: owner-only add, kick, metadata update, delete; member leave.
+- Group `epoch`: initialized to 0; bumped in the same transaction as member
+  add, kick, or leave.
+- Messages: `TEXT`, `FILE_KEY`, `SENDER_KEY`; server-derived `sender_id`.
+- `SENDER_KEY`: requires `recipientId`; stored and delivered only to that
+  member; never fanned out to the group.
+- Group message epoch rule: `0 <= epoch <= conversations.epoch`; future epoch
+  returns 409.
+- Client-message dedup per `(conversation, sender, recipient, clientMsgId)`.
+- Global sync stream `GET /api/sync` over all memberships, ordered by global
+  message id; sender-key packages filtered to the caller; history floor
+  respected; client-managed cursor; max 1000.
+- Conversation history read `GET /api/messages/{id}`; no cursor writes.
+- WebSocket push/ACK with sender, recipient, epoch, sequence.
+- Encrypted file blobs with single-use delivery tokens.
+- Uniform JSON envelope and central error mapping.
+- Versioned migrations `V1`–`V3`, JUnit 5 suite.
 
-- Authenticates users and issues session tokens.
-- Relays opaque ciphertext between clients (HTTP + WebSocket).
-- Stores ciphertext messages for offline delivery.
-- Stores ciphertext file blobs.
-- Stores **public** pre-key bundles for session establishment.
-- Relays encrypted group metadata and `SENDER_KEY_DIST` payloads without reading them.
+Out of scope:
 
-The server **never** has access to plaintext, private keys, group names, member lists, or file content. This is the core invariant of the entire MVP.
+- Client crypto (X3DH, Sender Keys, key verification).
+- Server-side key parsing/signature verification.
+- Delivery receipts, presence, typing, read receipts.
+- Multi-device sessions.
+- Rate limiting, CORS, cleanup scheduler, CI.
 
----
-
-## 2. Scope
-
-### In scope (must ship)
-
-- User register / login (JWT).
-- Pre-key bundle upload / fetch / atomic one-time-key consumption.
-- 1:1 conversation creation (idempotent).
-- Group conversation creation, member add/remove, encrypted metadata update.
-- Message send/receive over HTTP + WebSocket with offline storage.
-- Encrypted file upload/download.
-- Uniform JSON error responses.
-- JUnit smoke test.
-
-### Out of scope (explicitly not built)
-
-- Server-side encryption/decryption of messages or files.
-- `AESCryptoService` / `RSACryptoService` for user content.
-- Server-side enforcement of group admin (owner-only) permissions — clients enforce.
-- Sealed sender, post-quantum keys, push notifications, presence, typing indicators, calling.
-- Encrypted DB columns (optional stretch, not required).
-
----
-
-## 3. Tech Stack
+## 2. Stack
 
 | Layer | Choice |
-|-------|--------|
-| Language | Java 21 (Azul Zulu 21.54.107) |
-| Build | **Gradle 8.10**, Groovy DSL |
-| HTTP | **Jetty 12** (`ee10` Servlet environment, Jakarta Servlet 6) |
-| WebSocket | Jetty 12 native WebSocket API (`jetty-websocket-jetty-server`) |
+|---|---|
+| Language | Java 21 |
+| Build | Gradle, Groovy DSL |
+| HTTP | Jetty 12 ee10, Jakarta Servlet 6 |
+| WebSocket | Jetty 12 native |
 | JSON | Gson |
-| DB | Oracle SQL via JDBC (`ojdbc11`) |
-| DB access | `PreparedStatement`, hand-written DAO classes (no ORM) |
-| Password hashing | BCrypt |
-| Token | JWT |
-| Logging | SLF4J |
+| Database | PostgreSQL 16+ |
+| DB access | Hand-written DAOs, `PreparedStatement`, no ORM |
+| Passwords | BCrypt |
+| Tokens | JWT HS256 + server-side session row |
 
-**Jetty 12 package note:** Servlet classes come from `org.eclipse.jetty.ee10.*`; WebSocket from `org.eclipse.jetty.websocket.*`. Do **not** use Jetty 11 `org.eclipse.jetty.servlet.*`.
+## 3. Architecture
 
----
+| Layer | Packages |
+|---|---|
+| Model | `model`, `dao`, `service` |
+| View | `dto`, `view` |
+| Controller | `http`, `ws` |
 
-## 4. Architecture — MVC + OOP
+Every DAO and domain service is an interface plus `…Impl`. `Main` is the only
+composition root. Controllers never serialize entities directly.
 
-The course requires **MVC** and **OOP**, so the design is layered accordingly.
+`Conversation` is abstract with `DirectConversation` and `GroupConversation`
+subclasses; `ConversationDao.findById` returns the correct subclass.
 
-### 4.1 MVC mapping (server-side)
+## 4. Domain and schema
 
-| Layer | Contents | Responsibility |
-|-------|----------|----------------|
-| **Model** | `model/`, `dao/`, `service/` | Entities, persistence, business rules |
-| **View** | `dto/`, `view/` | JSON DTOs and Model→DTO mapping. Controllers never serialize entities directly. |
-| **Controller** | `http/`, `ws/` | Servlets and WebSocket handler. Parse request → call service → emit DTO. |
+Key tables:
 
-Flow: `Request → Controller → Service → DAO → DB`, then `Model → ViewMapper → DTO → JSON response`.
+- `users`, `profiles`, `auth_sessions` — identity and sessions.
+- `key_bundles` — `encryption_public_key`, `identity_signing_public_key`.
+- `conversations` — `type`, `encrypted_meta`, `last_msg_id`, `epoch`.
+- `conversation_members` — role, history floor; no server cursor.
+- `messages` — `message_id`, conversation, server-derived sender,
+  optional recipient, optional epoch, ciphertext, iv, type, client msg id.
+- `file_attachments`, `delivery_tokens`.
 
-### 4.2 OOP obligations (must be visible in the code)
+Schema history:
 
-- **Encapsulation** — entity and DTO fields are `private` with getters/setters; `passwordHash` is never serialized to clients.
-- **Inheritance** — `Conversation` → `DirectConversation` / `GroupConversation`; `GroupMember` → `GroupOwner`; a shared `BaseServlet` for all servlets; a shared `BaseDao` helper if useful.
-- **Polymorphism** — `ConversationDao.findById` returns the correct subclass; services operate on `List<Conversation>` without `type` branches.
-- **Abstraction** — every DAO and every service is an **interface** with an `…Impl` class. Controllers depend only on interfaces (also enables DI and tests).
-- **Dependency inversion** — `Main` wires concrete impls into services/servlets via constructors.
+- `V1__initial_schema.sql` — baseline.
+- `V2__expected_flow.sql` — destructive dev reset; brings the schema to this
+  document (attributed messages, epoch, two-key bundles, recipient routing).
+- `V3__remove_group_invites.sql` — drops invite-code membership.
 
-### 4.3 Crypto classes — where they live
+`V2` intentionally clears user-owned data. Users register again.
 
-`CryptoService`, `AESCryptoService`, `RSACryptoService`, `SenderKey` are **client-side only** and are **not** implemented on the server. The server keeps only `KeyBundle` (a public-key store) and `FileAttachment` (ciphertext metadata). This is documented evidence that E2EE is preserved.
+## 5. HTTP API
 
----
+All routes are under `/api`; responses use
+`{"success": bool, "message": string|null, "data": object|null}`.
 
-## 5. Domain Model (class inventory)
+| Method | Path |
+|---|---|
+| GET | `/api/health` |
+| POST | `/api/auth/register` |
+| POST | `/api/auth/login` |
+| POST | `/api/auth/logout` |
+| GET | `/api/auth/me` |
+| PUT | `/api/keys/bundle` |
+| GET | `/api/keys/bundle/{userId}` |
+| GET | `/api/keys/{userId}` (alias) |
+| POST | `/api/conversations/direct` |
+| POST | `/api/conversations/group` |
+| GET | `/api/conversations` |
+| GET | `/api/conversations/{id}` |
+| PUT | `/api/conversations/{id}/meta` |
+| POST | `/api/conversations/{id}/members` |
+| POST | `/api/conversations/{id}/leave` |
+| DELETE | `/api/conversations/{id}/members/{userId}` |
+| DELETE | `/api/conversations/{id}` |
+| POST | `/api/messages` |
+| GET | `/api/messages/{conversationId}?since=&limit=` |
+| GET | `/api/sync?since=&limit=` |
+| POST | `/api/files/token` |
+| POST | `/api/files` |
+| GET | `/api/files/{fileId}` |
 
-| Group | Class | Notes |
-|-------|-------|-------|
-| Identity | `User` | `userId`, `username`, `passwordHash`, `createdAt` |
-| Identity | `Profile` | `userId`, `displayName`, `avatarBlobId` |
-| Cryptography | `KeyBundle` | Public keys only: identity key, signed pre-key, signature, list of one-time pre-keys |
-| Messaging | `Conversation` *(abstract)* | `conversationId`, `encryptedMeta`, `createdAt`, abstract `getType()` |
-| Messaging | `DirectConversation` | extends `Conversation`, type `DIRECT` |
-| Messaging | `GroupConversation` | extends `Conversation`, type `GROUP` |
-| Messaging | `GroupMember` | `conversationId`, `userId`, `role`, `joinedAt` |
-| Messaging | `GroupOwner` | extends `GroupMember`, role `OWNER` |
-| Messaging | `Message` | `ciphertext`, `iv`, `messageType`, `clientMsgId`, `delivered` |
-| Messaging | `FileAttachment` | `storagePath`, `ciphertextSize` — no file content |
-| *(client-only)* | `CryptoService`, `AESCryptoService`, `RSACryptoService`, `SenderKey` | **Not implemented server-side** |
+Message rules:
 
-`messageType` values: `TEXT`, `FILE_KEY`, `SENDER_KEY_DIST`, `SYSTEM`.
+1. Sender id always comes from the authenticated session.
+2. Group messages require `epoch` in `[0, conversations.epoch]`, else 409.
+3. Direct messages store `epoch = NULL`.
+4. `SENDER_KEY` requires a member `recipientId`, not the sender, and a group
+   conversation; otherwise 400/403.
+5. `TEXT`/`FILE_KEY` carrying `recipientId` is rejected with 400.
+6. Dedup is `(conversation, sender, recipient, clientMessageId)`; a retry
+   returns the original message id/sequence with `duplicate: true` and no
+   re-push.
+7. History and sync never move a server cursor.
 
----
+Page size defaults to 100, maximum 1000.
 
-## 6. Database Schema (Oracle)
+Status codes: `400`, `401`, `403`, `404`, `405`, `409`, `413`, `500`. Every
+`401` carries `WWW-Authenticate: Bearer`.
 
-File: `src/main/resources/schema.sql`. Applied manually before first run.
+## 6. WebSocket
 
-- `users` — `user_id`, `username` (unique), `password_hash`, `created_at`.
-- `profiles` — FK to `users`, `display_name`, `avatar_blob_id`, `updated_at`.
-- `key_bundles` — one row per user; `identity_key`, `signed_pre_key`, `pre_key_signature`, `one_time_pre_keys` (JSON array, stored as CLOB), `updated_at`.
-- `conversations` — `conversation_id`, `type` (`DIRECT`/`GROUP`), `encrypted_meta` (nullable CLOB), `created_at`.
-- `conversation_members` — PK (`conversation_id`, `user_id`), `role` (`MEMBER`/`OWNER`), `joined_at`.
-- `messages` — `message_id`, `conversation_id`, `sender_id`, `ciphertext` (CLOB), `iv`, `message_type`, `client_msg_id`, `created_at`, `delivered` (0/1).
-    - Indexes on `(conversation_id, message_id)` and `(conversation_id, delivered)`.
-    - Unique index on `(conversation_id, sender_id, client_msg_id)` for dedup.
-- `file_attachments` — `file_id`, `uploader_id`, `storage_path`, `ciphertext_size`, `created_at`.
+`ws://<host>:<port>/ws?token=<jwt>`; plain HTTP returns `426`.
 
-Rule: every user-content column (`ciphertext`, `encrypted_meta`, `one_time_pre_keys`, file blobs on disk) is treated as an opaque string / opaque byte stream.
+Client → server: `PING`, `MESSAGE`.
+Server → client: `PONG`, `MESSAGE`, `ACK`, `ERROR`,
+`CONVERSATION_CHANGED`, `CONVERSATION_REMOVED`, `CONVERSATION_DELETED`.
 
----
+- Upgrade verifies JWT and session row; failure closes with `1008`.
+- Persist before push; push is best-effort.
+- Push excludes the submitting socket for WS sends.
+- `SENDER_KEY` push goes only to `recipientId`.
+- `MESSAGE`/`ACK` carry `senderId`, `recipientId`, `epoch`, `sequence`.
+- Conversation events carry `epoch`; member events carry `affectedUserId`.
+- No replay after reconnect: HTTP history/sync is the recovery path.
 
-## 7. Configuration
+## 7. Security invariants
 
-Environment variables read once at boot; server fails fast if a required value is missing.
+1. No content cryptography on the server.
+2. `ciphertext`, `iv`, `encryptedMeta` stored and returned verbatim.
+3. Sender attribution is server-derived; content stays sealed.
+4. Every send, fetch, sync, and socket message checks membership.
+5. `SENDER_KEY` is routed only to its recipient.
+6. Owner-only group operations are enforced server-side.
+7. Logs never contain passwords, JWTs, ciphertext, IVs, or keys.
+8. `SecurityInvariantTest` scans the source for forbidden crypto imports.
 
-| Variable | Default | Required |
-|----------|---------|----------|
-| `KIWI_PORT` | `8080` | no |
-| `KIWI_DB_URL` | local Oracle XEPDB1 | no |
-| `KIWI_DB_USER` | `kiwi` | no |
-| `KIWI_DB_PASSWORD` | — | yes |
-| `KIWI_JWT_SECRET` | — | yes (≥32 bytes) |
-| `KIWI_UPLOAD_DIR` | `./uploads` | no |
-| `KIWI_TOKEN_TTL_MIN` | `1440` | no |
+## 8. Operations
 
----
+- Uploads live under `KIWI_UPLOAD_DIR/files/<uuid>.bin`.
+- `/api/health` does not require the database.
+- Cleanup is manual; there is no scheduler.
+- `.\gradlew.bat migrate` applies pending migrations and refuses checksum
+  drift.
 
-## 8. Persistence Layer (DAO)
+## 9. Build and test
 
-One interface + one `…Impl` per entity. All queries use `PreparedStatement`. Every method opens a connection from a shared `Database` helper via try-with-resources.
-
-| DAO | Key methods (signatures as spec) |
-|-----|----------------------------------|
-| `UserDao` | `insert`, `findByUsername`, `findById`, `existsByUsername` |
-| `ProfileDao` | `upsert`, `findByUserId` |
-| `KeyBundleDao` | `upsert`, `findByUserId`, `consumeOneTimePreKey(userId)` — **atomic**, in a transaction |
-| `ConversationDao` | `insertDirect`, `insertGroup`, `findById` (returns polymorphic `Conversation`), `findByUser`, `findMemberIds`, `addMember`, `removeMember`, `isMember`, `updateEncryptedMeta` |
-| `MessageDao` | `insert`, `findUndelivered`, `findHistory`, `markDelivered`, `existsByClientMsgId` |
-| `FileAttachmentDao` | `insert`, `findById` |
-
-**Atomic pre-key consumption:** `consumeOneTimePreKey` uses `SELECT … FOR UPDATE` on the user's row, removes one entry from the JSON array, updates, commits. Concurrent callers must never receive the same key.
-
----
-
-## 9. Business Layer (Services)
-
-One interface + one `…Impl` per service. Services are constructor-injected with the DAOs they need. Services never touch `ciphertext`/`iv`/file bytes except to pass them through.
-
-| Service | Responsibility |
-|---------|----------------|
-| `AuthService` | Register (bcrypt hash, uniqueness check, create empty profile), login (bcrypt check, issue JWT), verify token |
-| `KeyService` | Upload/replace bundle, fetch bundle, consume one pre-key |
-| `ConversationService` | Create direct (idempotent), create group (caller becomes OWNER), list, add/remove member, update meta |
-| `MessageService` | Send (membership check → dedup on `clientMsgId` → insert → push to online recipients via registry), fetch undelivered (marks delivered), fetch history |
-| `FileService` | Upload ciphertext stream to disk + insert metadata row; look up attachment for download |
-
----
-
-## 10. HTTP API (contracts only)
-
-Base path `/api`. Every response: `{"success": bool, "message": string|null, "data": object|null}`.
-All endpoints except `/api/auth/**` require `Authorization: Bearer <jwt>`.
-
-### Auth
-- `POST /api/auth/register` — body `{username, password}` → `201 {userId, username}`.
-- `POST /api/auth/login` — body `{username, password}` → `200 {userId, token, expiresAt}`; `401` on bad creds.
-
-### Key bundles
-- `POST /api/keys/bundle` — body is the public `KeyBundle` → `200`.
-- `GET /api/keys/bundle/{userId}` — returns the target bundle **without** consuming a pre-key.
-- `POST /api/keys/consume/{userId}` — atomically claims one one-time pre-key → `{keyId, publicKey}`, or `404` if exhausted.
-
-### Conversations
-- `POST /api/conversations/direct` — body `{peerId}` → `ConversationResponse` (idempotent per pair).
-- `POST /api/conversations/group` — body `{memberIds, encryptedMeta}` → `ConversationResponse`. Caller auto-added as OWNER.
-- `GET /api/conversations` — list of `ConversationResponse` for the caller.
-- `POST /api/conversations/{id}/members` — body `{userId}` → `200`. (Server does not enforce owner-only; clients do.)
-- `DELETE /api/conversations/{id}/members/{userId}` → `200`.
-- `PUT /api/conversations/{id}/meta` — body `{encryptedMeta}` → `200`.
-
-### Messages
-- `POST /api/messages` — body `{conversationId, ciphertext, iv, messageType, clientMsgId}` → `{messageId, createdAt}`. Persists, then pushes to online recipients. **Does not touch ciphertext.**
-- `GET /api/messages/{conversationId}?since=&limit=` — if `since` absent, returns undelivered and marks delivered; otherwise returns history after `since`. Membership enforced.
-
-### Files
-- `POST /api/files` — `application/octet-stream` body (ciphertext) → `{fileId, size}`. Max 25 MB (`413` above).
-- `GET /api/files/{fileId}` — streams ciphertext bytes. Any authenticated user may download (content is encrypted and the one-time key travels through the chat, not this endpoint).
-
-### Error codes
-`400` malformed · `401` unauthorized · `403` not a member · `404` not found · `409` conflict · `413` too large · `500` internal.
-
----
-
-## 11. WebSocket Protocol
-
-Endpoint: `ws://<host>:<port>/ws?token=<jwt>`. On connect, the token is verified; on failure, close with code `1008`.
-
-### Envelope shape (both directions)
-
-```
-type:        "MESSAGE" | "ACK" | "ERROR" | "PING" | "PONG"
-conversationId, messageId, senderId
-ciphertext, iv, messageType, clientMsgId
-createdAt, error
+```powershell
+.\gradlew.bat migrate
+.\gradlew.bat clean test
 ```
 
-### Client → Server
+With `KIWI_TEST_DB_URL`, `KIWI_TEST_DB_USER`, `KIWI_TEST_DB_PASSWORD` set, the
+database-backed suite runs for real; without them, those tests skip.
 
-- `PING` → server replies `PONG`.
-- `MESSAGE` — same fields as the HTTP body, with `type: "MESSAGE"`. Server validates membership, persists via `MessageService.send`, forwards to each online recipient (excluding sender) as a `MESSAGE`, then returns `ACK` to sender with `messageId`.
+## 10. Acceptance shape
 
-### Server → Client
-
-- `MESSAGE` — delivered ciphertext (identical strings to what sender submitted).
-- `ACK` — `{messageId, clientMsgId}`.
-- `ERROR` — `{error, clientMsgId?}`.
-
-**Envelope invariant:** the WebSocket handler never parses, decodes, or validates `ciphertext` / `iv`. They are opaque strings.
-
----
-
-## 12. Security Invariants (must hold and be cited in the report)
-
-1. No class under `service/`, `http/`, `ws/`, or `dao/` imports `Cipher`, `MessageDigest`, or `Signature`. JWT HMAC signing in `JwtUtil` is the only allowed crypto exception.
-2. `ChatWebSocket` passes `envelope.getCiphertext()` straight into `MessageService.send(...)` — no transform.
-3. `MessageServlet` returns `MessageResponse.ciphertext` directly from the entity field.
-4. `FileServiceImpl.upload` writes bytes with `Files.copy` — no decoding.
-5. `KeyBundleDaoImpl.consumeOneTimePreKey` only removes an array entry; it never interprets key material.
-6. Logs never contain passwords, tokens, ciphertext, IVs, or file content.
-
-If any invariant is violated, E2EE is broken and the change must be reverted.
-
----
-
-## 13. Project Layout
-
-```
-kiwi-server/
-├── build.gradle, settings.gradle
-├── README.md
-├── src/main/resources/schema.sql
-└── src/main/java/com/kiwi/server/
-    ├── Main.java                  # boot Jetty 12, wire DAOs → services → controllers
-    ├── config/                    # AppConfig, Database
-    ├── exception/                 # ApiException, GlobalExceptionHandler
-    ├── auth/                      # AuthService(+Impl), AuthFilter, JwtUtil
-    ├── model/                     # entities (§5)
-    ├── dao/                       # interface + Impl per entity
-    ├── service/                   # interface + Impl per domain
-    ├── dto/                       # request/response POJOs + ApiResponse + WsEnvelope
-    ├── view/                      # ViewMapper (Model→DTO), JsonUtil (Gson config)
-    ├── http/                      # BaseServlet + one servlet per resource
-    ├── ws/                        # WsServlet, ChatWebSocket, WsSessionRegistry
-    └── util/                      # HttpUtil, FileUtil
-```
-
-`Main` is the only place that instantiates concrete impls (composition root).
-
----
-
-## 14. Milestones (build in this order; each must compile + pass a smoke test)
-
-1. **Skeleton** — Gradle project, Jetty 12 boots, `/api/health` returns `{status:"ok"}`. `AppConfig`, `Database`, `BaseServlet`, `ApiResponse`, `JsonUtil`.
-2. **Auth** — `User`/`Profile` models and DAOs, `AuthService`, `AuthServlet`, `AuthFilter`, `JwtUtil`. Register + login working.
-3. **Key bundles** — `KeyBundle`, DAO with atomic `consumeOneTimePreKey`, service, servlet, three endpoints. Concurrent-consume test passes.
-4. **Conversations** — `Conversation` hierarchy, DAOs, service, servlet. `findById` returns the correct subclass (assert with `instanceof` — OOP evidence). Idempotent direct-create.
-5. **Messages + WebSocket** — `Message`, DAO, service, servlet. `WsServlet`, `ChatWebSocket`, `WsSessionRegistry`, `WsEnvelope`. Online + offline delivery both work. Idempotency on `clientMsgId`.
-6. **Files** — `FileAttachment`, DAO, service, servlet. Byte-identical round-trip test.
-7. **Polish** — uniform error responses, CORS filter if a browser client is used, `README.md`, JUnit smoke test.
-
----
-
-## 15. Acceptance Criteria
-
-The MVP is done when:
-
-1. Server starts with valid config and logs its port.
-2. Register → login returns a valid JWT.
-3. Two `POST /api/keys/consume/{id}` calls return **different** pre-keys; a third returns `404`.
-4. `POST /api/conversations/direct` called twice with the same peer returns the same `conversationId`.
-5. Group create with 3 members → each member's `GET /api/conversations` returns the conversation with `encryptedMeta` byte-for-byte unchanged.
-6. A sends 100 messages over HTTP while B is offline → B's first `GET /api/messages/{convId}` returns all 100; second call returns none.
-7. Two WS clients in one conversation: A sends `MESSAGE` → B receives identical `ciphertext`/`iv` → A receives `ACK`.
-8. `POST /api/files` with 5 MB of random bytes → on-disk file is byte-identical; DB row has only `storage_path` and `ciphertext_size`.
-9. Every ciphertext column is written/read verbatim (no trim, no Base64 decode).
-10. Grep for `Cipher.getInstance` / `.doFinal(` under `service/`, `http/`, `ws/`, `dao/` returns zero matches.
-
----
-
-## 16. README Deliverable
-
-Must contain:
-
-- **Prerequisites** — Java 21, Gradle 8.10+, Oracle XE 21c/XEPDB1.
-- **DB setup** — `sqlplus` commands to create the `kiwi` user and run `schema.sql`.
-- **Environment** — table of `KIWI_*` variables with examples.
-- **Run** — `./gradlew build` then `./gradlew run`.
-- **Test** — `./gradlew test` (JUnit smoke test).
-- **Architecture note** — one paragraph covering: blind-relay model, MVC mapping (Model = `model/dao/service`, View = `dto/view`, Controller = `http/ws`), and OOP evidence (Conversation hierarchy, DAO/Service interfaces, dependency inversion via `Main`).
-- **Course report pointer** — reference §4 (OOP/MVC) and §12 (security invariants) of this file as submission evidence.
+The suite proves: register→JWT with stored keys; bundle round-trip; direct
+idempotency/concurrency; add-member owner check + epoch bump + notification;
+concurrent add bumps once; epoch ≤ accepted / > rejected; sender-key routed
+only to its recipient over WS and sync; sync stream/history floor/cursor/limit
+1000; history reads never move a cursor; owner leave gate and final-leave
+deletion; ciphertext verbatim; no content-crypto imports.

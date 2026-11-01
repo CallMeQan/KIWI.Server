@@ -20,9 +20,11 @@ public final class MessageViewMapper {
 
     public static MessageResponse toResponse(Message message) {
         Objects.requireNonNull(message, "message");
-        return new MessageResponse(message.getMessageId(), message.getConversationId(),
-                message.getCiphertext(), message.getIv(), message.getMessageType(),
-                message.getClientMsgId(), message.getCreatedAt());
+        return new MessageResponse(message.getMessageId(), message.getMessageId(),
+                message.getConversationId(), message.getSenderId(),
+                message.getMessageType(), message.getRecipientId(), message.getEpoch(),
+                message.getCiphertext(), message.getIv(), message.getClientMsgId(),
+                message.getCreatedAt());
     }
 
     public static SendMessageResponse toSendResponse(SendResult result) {

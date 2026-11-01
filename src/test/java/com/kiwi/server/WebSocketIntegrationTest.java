@@ -43,10 +43,13 @@ class WebSocketIntegrationTest {
     private String baseUrl;
     private String aliceName;
     private String bobName;
+    private String charlieName;
     private long aliceId;
     private long bobId;
+    private long charlieId;
     private String aliceToken;
     private String bobToken;
+    private String charlieToken;
     private WsClient aliceWs;
     private WsClient bobWs;
 
@@ -73,12 +76,16 @@ class WebSocketIntegrationTest {
 
         aliceName = uniqueUsername("alice");
         bobName = uniqueUsername("bob");
+        charlieName = uniqueUsername("charlie");
         Registration alice = registerAndLogin(aliceName);
         Registration bob = registerAndLogin(bobName);
+        Registration charlie = registerAndLogin(charlieName);
         aliceId = alice.userId;
         bobId = bob.userId;
+        charlieId = charlie.userId;
         aliceToken = alice.token;
         bobToken = bob.token;
+        charlieToken = charlie.token;
     }
 
     @AfterEach
@@ -93,7 +100,7 @@ class WebSocketIntegrationTest {
             }
         }
         if (database != null) {
-            for (long userId : List.of(aliceId, bobId)) {
+            for (long userId : List.of(aliceId, bobId, charlieId)) {
                 if (userId <= 0) {
                     continue;
                 }
@@ -108,7 +115,7 @@ class WebSocketIntegrationTest {
                     return null;
                 });
             }
-            for (String username : List.of(aliceName, bobName)) {
+            for (String username : List.of(aliceName, bobName, charlieName)) {
                 if (username == null) {
                     continue;
                 }
@@ -144,7 +151,8 @@ class WebSocketIntegrationTest {
         assertEquals(ciphertext, pushed.get("ciphertext").getAsString());
         assertEquals(iv, pushed.get("iv").getAsString());
         assertEquals(ack.get("messageId").getAsLong(), pushed.get("messageId").getAsLong());
-        assertFalse(pushed.has("senderId"));
+        assertEquals(aliceId, pushed.get("senderId").getAsLong());
+        assertEquals(ack.get("messageId").getAsLong(), ack.get("sequence").getAsLong());
 
         aliceWs.send("{\"type\":\"PING\"}");
         assertNotNull(aliceWs.await("PONG", 5));
@@ -183,10 +191,8 @@ class WebSocketIntegrationTest {
     @Test
     void kickedMemberCannotSendOverWebSocket() throws Exception {
         long groupId = createGroup();
-        String code = data(post("/api/conversations/" + groupId + "/invites",
-                aliceToken, null)).get("code").getAsString();
-        assertEquals(200, post("/api/conversations/join", bobToken,
-                json("code", code)).statusCode());
+        assertEquals(200, post("/api/conversations/" + groupId + "/members",
+                aliceToken, "{\"userId\":" + bobId + "}").statusCode());
 
         aliceWs = connect(aliceToken);
         bobWs = connect(bobToken);
@@ -194,9 +200,43 @@ class WebSocketIntegrationTest {
                 aliceToken).statusCode());
 
         assertNotNull(bobWs.await("CONVERSATION_REMOVED", 5));
-        bobWs.send(message(groupId, "cipher", "iv", "TEXT", "kicked-1"));
+        bobWs.send(message(groupId, "cipher", "iv", "TEXT", "kicked-1", 0L));
         JsonObject error = bobWs.await("ERROR", 5);
         assertNotNull(error);
+    }
+
+    @Test
+    void senderKeyPushGoesOnlyToRecipient() throws Exception {
+        long groupId = createGroup();
+        addMember(groupId, bobId);
+        addMember(groupId, charlieId);
+
+        aliceWs = connect(aliceToken);
+        bobWs = connect(bobToken);
+        WsClient charlieWs = connect(charlieToken);
+        try {
+            aliceWs.send(message(groupId, "package", "iv", "SENDER_KEY", "sk-1",
+                    0L, bobId));
+
+            JsonObject ack = aliceWs.await("ACK", 5);
+            assertNotNull(ack);
+            JsonObject pushed = bobWs.await("MESSAGE", 5);
+            assertNotNull(pushed);
+            assertEquals("SENDER_KEY", pushed.get("messageType").getAsString());
+            assertEquals(bobId, pushed.get("recipientId").getAsLong());
+            assertEquals(aliceId, pushed.get("senderId").getAsLong());
+            assertNull(charlieWs.await("MESSAGE", 1),
+                    "a sender-key package must never reach a non-recipient");
+        } finally {
+            closeQuietly(charlieWs);
+        }
+    }
+
+    private void addMember(long groupId, long userId) throws Exception {
+        HttpResponse<String> added = post("/api/conversations/" + groupId + "/members",
+                aliceToken, "{\"userId\":" + userId + "}");
+        assertEquals(200, added.statusCode());
+        assertEquals(groupId, data(added).get("conversationId").getAsLong());
     }
 
     private long createDirect() throws Exception {
@@ -225,8 +265,13 @@ class WebSocketIntegrationTest {
     }
 
     private Registration registerAndLogin(String username) throws Exception {
+        JsonObject registration = new JsonObject();
+        registration.addProperty("username", username);
+        registration.addProperty("password", PASSWORD);
+        registration.addProperty("encryptionPublicKey", "encryption-" + username);
+        registration.addProperty("identitySigningPublicKey", "signing-" + username);
         HttpResponse<String> register = post("/api/auth/register", null,
-                json("username", username, "password", PASSWORD));
+                registration.toString());
         assertEquals(201, register.statusCode());
         long userId = data(register).get("userId").getAsLong();
         return new Registration(userId, login(username));
@@ -278,6 +323,17 @@ class WebSocketIntegrationTest {
 
     private static String message(long conversationId, String ciphertext, String iv,
                                   String type, String clientMsgId) {
+        return message(conversationId, ciphertext, iv, type, clientMsgId, null, null);
+    }
+
+    private static String message(long conversationId, String ciphertext, String iv,
+                                  String type, String clientMsgId, Long epoch) {
+        return message(conversationId, ciphertext, iv, type, clientMsgId, epoch, null);
+    }
+
+    private static String message(long conversationId, String ciphertext, String iv,
+                                  String type, String clientMsgId, Long epoch,
+                                  Long recipientId) {
         JsonObject object = new JsonObject();
         object.addProperty("type", "MESSAGE");
         object.addProperty("conversationId", conversationId);
@@ -285,6 +341,12 @@ class WebSocketIntegrationTest {
         object.addProperty("iv", iv);
         object.addProperty("messageType", type);
         object.addProperty("clientMsgId", clientMsgId);
+        if (epoch != null) {
+            object.addProperty("epoch", epoch);
+        }
+        if (recipientId != null) {
+            object.addProperty("recipientId", recipientId);
+        }
         return object.toString();
     }
 

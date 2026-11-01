@@ -24,34 +24,33 @@ public final class ConversationDaoImpl implements ConversationDao {
     private static final String INSERT_DIRECT_SQL =
             "INSERT INTO conversations (type, direct_user_low, direct_user_high) "
                     + "VALUES ('DIRECT', ?, ?) "
-                    + "RETURNING conversation_id, last_msg_id, created_at";
+                    + "RETURNING conversation_id, last_msg_id, epoch, created_at";
     private static final String INSERT_GROUP_SQL =
             "INSERT INTO conversations (type, encrypted_meta) "
                     + "VALUES ('GROUP', ?) "
-                    + "RETURNING conversation_id, encrypted_meta, last_msg_id, created_at";
+                    + "RETURNING conversation_id, encrypted_meta, last_msg_id, epoch, created_at";
     private static final String FIND_BY_ID_SQL =
             "SELECT conversation_id, type, encrypted_meta, direct_user_low, "
-                    + "direct_user_high, last_msg_id, created_at "
+                    + "direct_user_high, last_msg_id, epoch, created_at "
                     + "FROM conversations WHERE conversation_id = ?";
     private static final String FIND_BY_USER_SQL =
             "SELECT c.conversation_id, c.type, c.encrypted_meta, c.direct_user_low, "
-                    + "c.direct_user_high, c.last_msg_id, c.created_at "
+                    + "c.direct_user_high, c.last_msg_id, c.epoch, c.created_at "
                     + "FROM conversations c "
                     + "JOIN conversation_members m ON m.conversation_id = c.conversation_id "
                     + "WHERE m.user_id = ? "
                     + "ORDER BY c.last_msg_id DESC, c.created_at DESC";
     private static final String FIND_DIRECT_BY_PAIR_SQL =
             "SELECT conversation_id, type, encrypted_meta, direct_user_low, "
-                    + "direct_user_high, last_msg_id, created_at "
+                    + "direct_user_high, last_msg_id, epoch, created_at "
                     + "FROM conversations "
                     + "WHERE type = 'DIRECT' AND direct_user_low = ? AND direct_user_high = ?";
     private static final String LOCK_CONVERSATION_SQL =
             "SELECT 1 FROM conversations WHERE conversation_id = ? FOR UPDATE";
     private static final String ADD_MEMBER_SQL =
             "INSERT INTO conversation_members "
-                    + "(conversation_id, user_id, role, last_delivered_msg_id, "
-                    + "history_floor_msg_id) "
-                    + "VALUES (?, ?, ?, ?, ?) "
+                    + "(conversation_id, user_id, role, history_floor_msg_id) "
+                    + "VALUES (?, ?, ?, ?) "
                     + "ON CONFLICT (conversation_id, user_id) DO NOTHING";
     private static final String REMOVE_MEMBER_SQL =
             "DELETE FROM conversation_members "
@@ -61,15 +60,19 @@ public final class ConversationDaoImpl implements ConversationDao {
                     + "WHERE conversation_id = ? AND user_id = ? LIMIT 1";
     private static final String FIND_MEMBER_SQL =
             "SELECT conversation_id, user_id, role, joined_at, "
-                    + "last_delivered_msg_id, history_floor_msg_id, last_read_at "
+                    + "history_floor_msg_id, last_read_at "
                     + "FROM conversation_members "
                     + "WHERE conversation_id = ? AND user_id = ?";
     private static final String FIND_MEMBER_IDS_SQL =
             "SELECT user_id FROM conversation_members "
                     + "WHERE conversation_id = ? ORDER BY user_id";
+    private static final String FIND_PUSH_MEMBER_IDS_SQL =
+            "SELECT user_id FROM conversation_members "
+                    + "WHERE conversation_id = ? AND history_floor_msg_id < ? "
+                    + "ORDER BY user_id";
     private static final String FIND_MEMBERS_SQL =
             "SELECT conversation_id, user_id, role, joined_at, "
-                    + "last_delivered_msg_id, history_floor_msg_id, last_read_at "
+                    + "history_floor_msg_id, last_read_at "
                     + "FROM conversation_members "
                     + "WHERE conversation_id = ? ORDER BY user_id";
     private static final String UPDATE_META_SQL =
@@ -79,6 +82,9 @@ public final class ConversationDaoImpl implements ConversationDao {
                     + "WHERE conversation_id = ?";
     private static final String DELETE_SQL =
             "DELETE FROM conversations WHERE conversation_id = ?";
+    private static final String BUMP_EPOCH_SQL =
+            "UPDATE conversations SET epoch = epoch + 1 "
+                    + "WHERE conversation_id = ? RETURNING epoch";
 
     private final Database database;
 
@@ -104,6 +110,7 @@ public final class ConversationDaoImpl implements ConversationDao {
                     conversation.setDirectUserLow(lowUserId);
                     conversation.setDirectUserHigh(highUserId);
                     conversation.setLastMsgId(resultSet.getLong("last_msg_id"));
+                    conversation.setEpoch(resultSet.getLong("epoch"));
                     conversation.setCreatedAt(JdbcUtil.toInstant(
                             resultSet.getObject("created_at", OffsetDateTime.class)));
                     logger.debug("Inserted direct conversation conversationId={}",
@@ -130,6 +137,7 @@ public final class ConversationDaoImpl implements ConversationDao {
                     conversation.setConversationId(resultSet.getLong("conversation_id"));
                     conversation.setEncryptedMeta(resultSet.getString("encrypted_meta"));
                     conversation.setLastMsgId(resultSet.getLong("last_msg_id"));
+                    conversation.setEpoch(resultSet.getLong("epoch"));
                     conversation.setCreatedAt(JdbcUtil.toInstant(
                             resultSet.getObject("created_at", OffsetDateTime.class)));
                     logger.debug("Inserted group conversation conversationId={}",
@@ -207,7 +215,7 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public boolean addMember(long conversationId, long userId, String role,
-                             long initialCursor, long historyFloorMsgId) {
+                             long historyFloorMsgId) {
         logger.debug("Adding conversation member conversationId={} userId={}",
                 conversationId, userId);
         return database.withConnection(connection -> {
@@ -216,9 +224,25 @@ public final class ConversationDaoImpl implements ConversationDao {
                 statement.setLong(1, conversationId);
                 statement.setLong(2, userId);
                 statement.setString(3, role);
-                statement.setLong(4, initialCursor);
-                statement.setLong(5, historyFloorMsgId);
+                statement.setLong(4, historyFloorMsgId);
                 return statement.executeUpdate() == 1;
+            }
+        });
+    }
+
+    @Override
+    public long bumpEpoch(long conversationId) {
+        logger.debug("Bumping conversation epoch conversationId={}", conversationId);
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement =
+                         connection.prepareStatement(BUMP_EPOCH_SQL)) {
+                statement.setLong(1, conversationId);
+                try (ResultSet resultSet = statement.executeQuery()) {
+                    if (!resultSet.next()) {
+                        throw new SQLException("Epoch bump did not return a row");
+                    }
+                    return resultSet.getLong("epoch");
+                }
             }
         });
     }
@@ -278,6 +302,27 @@ public final class ConversationDaoImpl implements ConversationDao {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_MEMBER_IDS_SQL)) {
                 statement.setLong(1, conversationId);
+                try (ResultSet resultSet = statement.executeQuery()) {
+                    List<Long> memberIds = new ArrayList<>();
+                    while (resultSet.next()) {
+                        memberIds.add(resultSet.getLong("user_id"));
+                    }
+                    return memberIds;
+                }
+            }
+        });
+    }
+
+    @Override
+    public List<Long> findMemberIdsWithHistoryFloorBelow(long conversationId,
+                                                         long messageId) {
+        logger.debug("Finding push members conversationId={} messageId={}",
+                conversationId, messageId);
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement =
+                         connection.prepareStatement(FIND_PUSH_MEMBER_IDS_SQL)) {
+                statement.setLong(1, conversationId);
+                statement.setLong(2, messageId);
                 try (ResultSet resultSet = statement.executeQuery()) {
                     List<Long> memberIds = new ArrayList<>();
                     while (resultSet.next()) {
@@ -363,6 +408,7 @@ public final class ConversationDaoImpl implements ConversationDao {
         conversation.setConversationId(resultSet.getLong("conversation_id"));
         conversation.setEncryptedMeta(resultSet.getString("encrypted_meta"));
         conversation.setLastMsgId(resultSet.getLong("last_msg_id"));
+        conversation.setEpoch(resultSet.getLong("epoch"));
         conversation.setCreatedAt(JdbcUtil.toInstant(
                 resultSet.getObject("created_at", OffsetDateTime.class)));
         return conversation;
@@ -375,7 +421,6 @@ public final class ConversationDaoImpl implements ConversationDao {
         member.setRole(resultSet.getString("role"));
         member.setJoinedAt(JdbcUtil.toInstant(
                 resultSet.getObject("joined_at", OffsetDateTime.class)));
-        member.setLastDeliveredMsgId(resultSet.getLong("last_delivered_msg_id"));
         member.setHistoryFloorMsgId(resultSet.getLong("history_floor_msg_id"));
         member.setLastReadAt(JdbcUtil.toInstant(
                 resultSet.getObject("last_read_at", OffsetDateTime.class)));

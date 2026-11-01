@@ -201,7 +201,9 @@ class AuthFilterTest {
         private final AtomicInteger authenticateCalls = new AtomicInteger();
 
         @Override
-        public UserAccount register(String username, String password) {
+        public LoginResult register(String username, String password,
+                                    String encryptionPublicKey,
+                                    String identitySigningPublicKey) {
             throw new UnsupportedOperationException("Not used in filter tests");
         }
 

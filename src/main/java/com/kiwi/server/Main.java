@@ -15,8 +15,6 @@ import com.kiwi.server.dao.DeliveryTokenDao;
 import com.kiwi.server.dao.DeliveryTokenDaoImpl;
 import com.kiwi.server.dao.FileAttachmentDao;
 import com.kiwi.server.dao.FileAttachmentDaoImpl;
-import com.kiwi.server.dao.GroupInviteCodeDao;
-import com.kiwi.server.dao.GroupInviteCodeDaoImpl;
 import com.kiwi.server.dao.KeyBundleDao;
 import com.kiwi.server.dao.KeyBundleDaoImpl;
 import com.kiwi.server.dao.MessageDao;
@@ -34,8 +32,7 @@ import com.kiwi.server.http.HealthServlet;
 import com.kiwi.server.http.KeyBundleServlet;
 import com.kiwi.server.http.MessageServlet;
 import com.kiwi.server.http.NotFoundServlet;
-import com.kiwi.server.invite.GroupInviteService;
-import com.kiwi.server.invite.GroupInviteServiceImpl;
+import com.kiwi.server.http.SyncServlet;
 import com.kiwi.server.service.ConversationService;
 import com.kiwi.server.service.ConversationServiceImpl;
 import com.kiwi.server.service.FileService;
@@ -92,27 +89,25 @@ public final class Main {
         // NOTE: To create new route, create new file in package http and inherit BaseServlet.java
         ServletContextHandler context = new ServletContextHandler("/");
 
+        // DAO init
         UserDao userDao = new UserDaoImpl(database);
         ProfileDao profileDao = new ProfileDaoImpl(database);
         AuthSessionDao sessionDao = new AuthSessionDaoImpl(database);
         KeyBundleDao keyBundleDao = new KeyBundleDaoImpl(database);
         ConversationDao conversationDao = new ConversationDaoImpl(database);
-        GroupInviteCodeDao inviteCodeDao = new GroupInviteCodeDaoImpl(database);
         MessageDao messageDao = new MessageDaoImpl(database);
         FileAttachmentDao fileAttachmentDao = new FileAttachmentDaoImpl(database);
         DeliveryTokenDao deliveryTokenDao = new DeliveryTokenDaoImpl(database);
+
+        // Service init
         AuthServiceImpl authServiceImpl = new AuthServiceImpl(database, userDao,
-                profileDao, sessionDao, new BCryptPasswordHasher(),
+                profileDao, keyBundleDao, sessionDao, new BCryptPasswordHasher(),
                 new JwtTokenService(config.getJwtSecret(), JWT_ISSUER),
                 config.getTokenTtlMinutes());
         authServiceImpl.setSessionListener(wsSessionRegistry);
-        AuthService authService = authServiceImpl;
         KeyService keyService = new KeyServiceImpl(keyBundleDao);
         ConversationService conversationService = new ConversationServiceImpl(
-                database, conversationDao, userDao, inviteCodeDao, wsSessionRegistry);
-        GroupInviteService groupInviteService = new GroupInviteServiceImpl(
-                database, conversationDao, inviteCodeDao, wsSessionRegistry,
-                config.getInviteTtlMinutes());
+                database, conversationDao, userDao, wsSessionRegistry);
         MessageService messageService = new MessageServiceImpl(database,
                 conversationDao, messageDao, wsSessionRegistry);
         FileService fileService = new FileServiceImpl(fileAttachmentDao,
@@ -121,7 +116,7 @@ public final class Main {
                 deliveryTokenDao,
                 Duration.ofMinutes(AppConfig.DELIVERY_TOKEN_TTL_MIN));
 
-        context.addFilter(new FilterHolder(new AuthFilter(authService)), "/api/*",
+        context.addFilter(new FilterHolder(new AuthFilter(authServiceImpl)), "/api/*",
                 EnumSet.of(DispatcherType.REQUEST));
 
         context.addServlet(new ServletHolder(new HealthServlet()), "/api/health");
@@ -134,15 +129,19 @@ public final class Main {
 
         If user forget password = lost account forever, true E2EE server blind
          */
-        context.addServlet(new ServletHolder(new AuthServlet(authService)), "/api/auth/*");
+        context.addServlet(new ServletHolder(new AuthServlet(authServiceImpl)), "/api/auth/*");
 
         // Conversations: direct/group create, list, get, owner metadata update.
         context.addServlet(new ServletHolder(new ConversationServlet(
-                conversationService, groupInviteService)), "/api/conversations/*");
+                conversationService)), "/api/conversations/*");
 
         // Messages: POST /api/messages, GET /api/messages/:conversationId
         context.addServlet(new ServletHolder(new MessageServlet(messageService)),
                 "/api/messages/*");
+
+        // Global sync stream: GET /api/sync?since=&limit=
+        context.addServlet(new ServletHolder(new SyncServlet(messageService)),
+                "/api/sync");
 
         // Key bundle: PUT /api/keys/bundle, GET /api/keys/bundle/:userId
         // Compatibility alias: GET /api/keys/:userId
@@ -155,7 +154,7 @@ public final class Main {
 
         // WebSocket: authenticated realtime push. The upgrade filter handles
         // real upgrades; WsServlet answers plain HTTP with 426.
-        WsServlet wsServlet = new WsServlet(authService, messageService,
+        WsServlet wsServlet = new WsServlet(authServiceImpl, messageService,
                 wsSessionRegistry);
         context.addServlet(new ServletHolder(wsServlet), "/ws");
         JettyWebSocketServletContainerInitializer.configure(context,

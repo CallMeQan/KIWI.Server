@@ -19,8 +19,8 @@ public final class KeyViewMapper {
     public static KeyBundleResponse toResponse(KeyBundle bundle) {
         Objects.requireNonNull(bundle, "bundle");
         logger.debug("Mapping key bundle response userId={}", bundle.getUserId());
-        return new KeyBundleResponse(bundle.getUserId(), bundle.getIdentityKey(),
-                bundle.getSignedPreKey(), bundle.getPreKeySignature(),
+        return new KeyBundleResponse(bundle.getUserId(),
+                bundle.getEncryptionPublicKey(), bundle.getIdentitySigningPublicKey(),
                 bundle.getUpdatedAt());
     }
 }

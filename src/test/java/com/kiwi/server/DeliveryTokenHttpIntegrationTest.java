@@ -161,16 +161,22 @@ class DeliveryTokenHttpIntegrationTest {
         username = "dt_" + UUID.randomUUID().toString()
                 .replace("-", "").substring(0, 24);
         HttpResponse<String> register = postJson("/api/auth/register",
-                Map.of("username", username, "password", PASSWORD));
+                Map.of("username", username, "password", PASSWORD,
+                        "encryptionPublicKey", "encryption-" + username,
+                        "identitySigningPublicKey", "signing-" + username));
         assertEquals(201, register.statusCode());
         HttpResponse<String> login = postJson("/api/auth/login",
-                Map.of("username", username, "password", PASSWORD));
+                Map.of("username", username, "password", PASSWORD,
+                        "encryptionPublicKey", "encryption-" + username,
+                        "identitySigningPublicKey", "signing-" + username));
         assertEquals(200, login.statusCode());
     }
 
     private String bearer() throws Exception {
         HttpResponse<String> login = postJson("/api/auth/login",
-                Map.of("username", username, "password", PASSWORD));
+                Map.of("username", username, "password", PASSWORD,
+                        "encryptionPublicKey", "encryption-" + username,
+                        "identitySigningPublicKey", "signing-" + username));
         return "Bearer " + json(login).getAsJsonObject("data")
                 .get("token").getAsString();
     }

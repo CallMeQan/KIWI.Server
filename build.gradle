@@ -59,3 +59,13 @@ tasks.withType(JavaCompile).configureEach {
 tasks.named('test') {
     useJUnitPlatform()
 }
+
+// Apply versioned SQL migrations from db/migration with plain JDBC.
+// Usage: .\gradlew.bat migrate
+//        .\gradlew.bat migrate --args="--baseline"
+tasks.register('migrate', JavaExec) {
+    group = 'database'
+    description = 'Apply pending SQL migrations from db/migration'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.kiwi.server.config.SchemaMigrator'
+}

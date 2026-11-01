@@ -62,8 +62,8 @@ public final class KeyBundleServlet extends BaseServlet {
         requireMethod(req, "PUT");
         KeyBundleRequest body = readJson(req, KeyBundleRequest.class);
         long userId = requireUserId(req);
-        KeyBundle bundle = keyService.upload(userId, body.getIdentityKey(),
-                body.getSignedPreKey(), body.getPreKeySignature());
+        KeyBundle bundle = keyService.upload(userId, body.getEncryptionPublicKey(),
+                body.getIdentitySigningPublicKey());
         logger.info("Key bundle uploaded userId={}", userId);
         writeJson(res, 200, ApiResponse.ok(KeyViewMapper.toResponse(bundle)));
     }

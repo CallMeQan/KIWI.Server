@@ -154,7 +154,7 @@ class ConversationHttpIntegrationTest {
         assertEquals(meta, groupData.get("encryptedMeta").getAsString());
 
         conversationDao.addMember(groupId, bobId,
-                ConversationMember.ROLE_MEMBER, 0L, 0L);
+                ConversationMember.ROLE_MEMBER, 0L);
         assertEquals(200, get("/api/conversations/" + groupId, bobToken).statusCode());
         assertEquals(403, put("/api/conversations/" + groupId + "/meta", bobToken,
                 JsonUtil.json("encryptedMeta", "bob-meta")).statusCode());
@@ -214,7 +214,8 @@ class ConversationHttpIntegrationTest {
 
         HttpResponse<String> secondFetch = get("/api/messages/" + conversationId,
                 bobToken);
-        assertEquals(0, data(secondFetch).getAsJsonArray("messages").size());
+        assertEquals(2, data(secondFetch).getAsJsonArray("messages").size(),
+                "history reads are repeatable; the client owns the cursor");
 
         assertEquals(403, get("/api/messages/" + conversationId, charlieToken).statusCode());
         assertEquals(403, post("/api/messages", charlieToken,
@@ -228,24 +229,20 @@ class ConversationHttpIntegrationTest {
     }
 
     @Test
-    void inviteJoinLeaveKickAndDeleteFlow() throws Exception {
+    void addMemberLeaveKickAndDeleteFlow() throws Exception {
         long groupId = data(post("/api/conversations/group", aliceToken,
                 JsonUtil.json("encryptedMeta", "group-meta")))
                 .get("conversationId").getAsLong();
 
-        HttpResponse<String> mint = post("/api/conversations/" + groupId + "/invites",
-                aliceToken, null);
-        assertEquals(201, mint.statusCode());
-        assertEquals("no-store", mint.headers().firstValue("Cache-Control").orElse(null));
-        String code = data(mint).get("code").getAsString();
-        assertEquals(12, code.length());
+        HttpResponse<String> addBob = post("/api/conversations/" + groupId + "/members",
+                aliceToken, "{\"userId\":" + bobId + "}");
+        assertEquals(200, addBob.statusCode());
+        assertEquals(1L, data(addBob).get("epoch").getAsLong());
 
-        assertEquals(200, post("/api/conversations/join", bobToken,
-                JsonUtil.json("code", code)).statusCode());
-        assertEquals(200, post("/api/conversations/join", charlieToken,
-                JsonUtil.json("code", code)).statusCode());
-        assertEquals(403, post("/api/conversations/" + groupId + "/invites",
-                bobToken, null).statusCode());
+        assertEquals(200, post("/api/conversations/" + groupId + "/members",
+                aliceToken, "{\"userId\":" + charlieId + "}").statusCode());
+        assertEquals(403, post("/api/conversations/" + groupId + "/members",
+                bobToken, "{\"userId\":" + charlieId + "}").statusCode());
         assertEquals(403, delete("/api/conversations/" + groupId, charlieToken)
                 .statusCode());
 
@@ -253,29 +250,45 @@ class ConversationHttpIntegrationTest {
                 bobToken, null).statusCode());
         assertEquals(403, get("/api/conversations/" + groupId, bobToken).statusCode());
 
-        assertEquals(200, delete("/api/conversations/" + groupId + "/invites",
-                aliceToken).statusCode());
-        assertEquals(404, post("/api/conversations/join", bobToken,
-                JsonUtil.json("code", code)).statusCode());
-
-        HttpResponse<String> secondMint = post(
-                "/api/conversations/" + groupId + "/invites", aliceToken, null);
-        assertEquals(201, secondMint.statusCode());
-        String secondCode = data(secondMint).get("code").getAsString();
         HttpResponse<String> kick = delete(
                 "/api/conversations/" + groupId + "/members/" + charlieId, aliceToken);
         assertEquals(200, kick.statusCode());
-        assertTrue(data(kick).get("inviteRevoked").getAsBoolean());
+        assertEquals(charlieId, data(kick).get("removedUserId").getAsLong());
+        assertTrue(data(kick).get("epoch").getAsLong() >= 2L);
         assertEquals(403, get("/api/conversations/" + groupId, charlieToken).statusCode());
-        assertEquals(404, post("/api/conversations/join", charlieToken,
-                JsonUtil.json("code", secondCode)).statusCode());
 
         assertEquals(200, delete("/api/conversations/" + groupId, aliceToken).statusCode());
         assertEquals(404, get("/api/conversations/" + groupId, aliceToken).statusCode());
     }
 
+    @Test
+    void historyFetchWithSinceDoesNotMoveTheDeliveryCursor() throws Exception {
+        long conversationId = data(post("/api/conversations/direct", aliceToken,
+                "{\"peerId\":" + bobId + "}")).get("conversationId").getAsLong();
+
+        for (int i = 1; i <= 3; i++) {
+            assertEquals(201, post("/api/messages", aliceToken,
+                    messageJson(conversationId, "cipher-" + i, "iv-" + i, "TEXT",
+                            "history-" + i)).statusCode());
+        }
+
+        HttpResponse<String> history = get(
+                "/api/messages/" + conversationId + "?since=999999", bobToken);
+        assertEquals(200, history.statusCode());
+        assertEquals(0, data(history).getAsJsonArray("messages").size());
+
+        HttpResponse<String> delivery = get("/api/messages/" + conversationId, bobToken);
+        assertEquals(200, delivery.statusCode());
+        assertEquals(3, data(delivery).getAsJsonArray("messages").size(),
+                "a since= history read must not skip undelivered messages");
+    }
+
     private Registration registerAndLogin(String username) throws Exception {
-        String body = JsonUtil.json("username", username, "password", PASSWORD);
+        String body = """
+                {"username":"%s","password":"%s",
+                 "encryptionPublicKey":"encryption-%s",
+                 "identitySigningPublicKey":"signing-%s"}
+                """.formatted(username, PASSWORD, username, username);
         HttpResponse<String> register = post("/api/auth/register", null, body);
         assertEquals(201, register.statusCode());
         return new Registration(data(register).get("userId").getAsLong());

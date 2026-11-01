@@ -2,8 +2,8 @@ package com.kiwi.server.service;
 
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
-import com.kiwi.server.dao.GroupInviteCodeDao;
 import com.kiwi.server.dao.UserDao;
+import com.kiwi.server.exception.ConflictException;
 import com.kiwi.server.exception.ForbiddenException;
 import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.exception.ValidationException;
@@ -27,22 +27,19 @@ public final class ConversationServiceImpl implements ConversationService {
     private final Database database;
     private final ConversationDao conversationDao;
     private final UserDao userDao;
-    private final GroupInviteCodeDao inviteCodeDao;
     private final ConversationEventPublisher eventPublisher;
 
     public ConversationServiceImpl(Database database, ConversationDao conversationDao,
-                                   UserDao userDao, GroupInviteCodeDao inviteCodeDao) {
-        this(database, conversationDao, userDao, inviteCodeDao,
-                new NoopConversationEventPublisher());
+                                   UserDao userDao) {
+        this(database, conversationDao, userDao, new NoopConversationEventPublisher());
     }
 
     public ConversationServiceImpl(Database database, ConversationDao conversationDao,
-                                   UserDao userDao, GroupInviteCodeDao inviteCodeDao,
+                                   UserDao userDao,
                                    ConversationEventPublisher eventPublisher) {
         this.database = Objects.requireNonNull(database, "database");
         this.conversationDao = Objects.requireNonNull(conversationDao, "conversationDao");
         this.userDao = Objects.requireNonNull(userDao, "userDao");
-        this.inviteCodeDao = Objects.requireNonNull(inviteCodeDao, "inviteCodeDao");
         this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher");
     }
 
@@ -75,9 +72,9 @@ public final class ConversationServiceImpl implements ConversationService {
 
             DirectConversation conversation = conversationDao.insertDirect(low, high);
             conversationDao.addMember(conversation.getConversationId(), low,
-                    ConversationMember.ROLE_MEMBER, 0L, 0L);
+                    ConversationMember.ROLE_MEMBER, 0L);
             conversationDao.addMember(conversation.getConversationId(), high,
-                    ConversationMember.ROLE_MEMBER, 0L, 0L);
+                    ConversationMember.ROLE_MEMBER, 0L);
             return details(conversation, List.of(low, high),
                     ConversationMember.ROLE_MEMBER);
         });
@@ -94,7 +91,7 @@ public final class ConversationServiceImpl implements ConversationService {
             requireActive(userDao.lockById(callerId).orElse(null));
             GroupConversation conversation = conversationDao.insertGroup(meta);
             conversationDao.addMember(conversation.getConversationId(), callerId,
-                    ConversationMember.ROLE_OWNER, 0L, 0L);
+                    ConversationMember.ROLE_OWNER, 0L);
             return details(conversation, List.of(callerId),
                     ConversationMember.ROLE_OWNER);
         });
@@ -141,47 +138,109 @@ public final class ConversationServiceImpl implements ConversationService {
         logger.debug("Updating conversation metadata callerId={} conversationId={}",
                 callerId, conversationId);
 
-        Conversation conversation = conversationDao.findById(conversationId)
-                .orElseThrow(() -> new NotFoundException("Conversation not found"));
-        if (!conversation.supportsGroupMetadata()) {
-            throw new ValidationException("Direct conversations have no group metadata");
-        }
-        ConversationMember member = conversationDao.findMember(conversationId, callerId)
-                .orElseThrow(() -> new ForbiddenException("Not a conversation member"));
-        if (!member.isOwner()) {
-            throw new ForbiddenException("Only the group owner can update metadata");
-        }
+        ConversationDetails details = database.inTransaction(connection -> {
+            Conversation conversation = requireLockedConversation(conversationId);
+            requireGroup(conversation);
+            ConversationMember member = conversationDao.findMember(conversationId,
+                            callerId)
+                    .orElseThrow(() -> new ForbiddenException("Not a conversation member"));
+            if (!member.isOwner()) {
+                throw new ForbiddenException("Only the group owner can update metadata");
+            }
+            if (!conversationDao.updateEncryptedMeta(conversationId, meta)) {
+                throw new NotFoundException("Conversation not found");
+            }
+            conversation.setEncryptedMeta(meta);
+            return details(conversation,
+                    conversationDao.findMemberIds(conversationId), member.getRole());
+        });
 
-        if (!conversationDao.updateEncryptedMeta(conversationId, meta)) {
-            throw new NotFoundException("Conversation not found");
-        }
-        conversation.setEncryptedMeta(meta);
-        List<Long> memberIds = conversationDao.findMemberIds(conversationId);
-        eventPublisher.conversationChanged(conversationId, memberIds, "META");
-        return details(conversation, memberIds, member.getRole());
+        eventPublisher.conversationChanged(conversationId, details.getMemberIds(), "META",
+                details.getConversation().getEpoch(), null);
+        return details;
     }
 
     @Override
-    public void leave(long callerId, long conversationId) {
+    public ConversationDetails addMember(long callerId, long conversationId,
+                                         long newMemberId) {
+        if (newMemberId <= 0) {
+            throw new ValidationException("userId must be positive");
+        }
+        logger.debug("Adding group member callerId={} conversationId={} userId={}",
+                callerId, conversationId, newMemberId);
+
+        ConversationDetails details = database.inTransaction(connection -> {
+            Conversation conversation = requireLockedConversation(conversationId);
+            requireGroup(conversation);
+            ConversationMember caller = conversationDao.findMember(conversationId, callerId)
+                    .orElseThrow(() -> new ForbiddenException("Not a conversation member"));
+            if (!caller.isOwner()) {
+                throw new ForbiddenException("Only the group owner can add members");
+            }
+            if (conversationDao.findMember(conversationId, newMemberId).isPresent()) {
+                throw new ConflictException("Already a member");
+            }
+            User target = userDao.findById(newMemberId)
+                    .filter(candidate -> !candidate.isDeleted())
+                    .orElseThrow(() -> new NotFoundException("User not found"));
+            boolean added = conversationDao.addMember(conversationId, target.getId(),
+                    ConversationMember.ROLE_MEMBER, conversation.getLastMsgId());
+            if (!added) {
+                throw new ConflictException("Already a member");
+            }
+            long epoch = conversationDao.bumpEpoch(conversationId);
+            conversation.setEpoch(epoch);
+            return details(conversation,
+                    conversationDao.findMemberIds(conversationId),
+                    caller.getRole());
+        });
+
+        eventPublisher.conversationChanged(conversationId, details.getMemberIds(),
+                "MEMBER_ADDED", details.getConversation().getEpoch(), newMemberId);
+        return details;
+    }
+
+    @Override
+    public boolean leave(long callerId, long conversationId) {
         logger.debug("Leaving conversation callerId={} conversationId={}",
                 callerId, conversationId);
 
-        List<Long> remainingMembers = database.inTransaction(connection -> {
+        LeaveState state = database.inTransaction(connection -> {
             Conversation conversation = requireLockedConversation(conversationId);
             requireGroup(conversation);
             ConversationMember member = conversationDao.findMember(conversationId, callerId)
                     .orElseThrow(() -> new ForbiddenException("Not a conversation member"));
+            List<Long> memberIds = conversationDao.findMemberIds(conversationId);
+            if (member.isOwner() && memberIds.size() == 1) {
+                if (!conversationDao.deleteById(conversationId)) {
+                    throw new NotFoundException("Conversation not found");
+                }
+                return new LeaveState(List.of(callerId), 0L, true);
+            }
             if (member.isOwner()) {
-                throw new ForbiddenException("The owner must delete the group, not leave it");
+                throw new ForbiddenException(
+                        "The owner cannot leave while other members remain");
             }
             if (!conversationDao.removeMember(conversationId, callerId)) {
                 throw new ForbiddenException("Not a conversation member");
             }
-            return conversationDao.findMemberIds(conversationId);
+            long epoch = conversationDao.bumpEpoch(conversationId);
+            return new LeaveState(conversationDao.findMemberIds(conversationId),
+                    epoch, false);
         });
 
-        eventPublisher.conversationChanged(conversationId, remainingMembers, "MEMBER_LEFT");
-        eventPublisher.conversationRemoved(conversationId, callerId, "LEFT");
+        if (state.deleted()) {
+            eventPublisher.conversationDeleted(conversationId, state.memberIds());
+        } else {
+            eventPublisher.conversationChanged(conversationId, state.memberIds(),
+                    "MEMBER_LEFT", state.epoch(), callerId);
+            eventPublisher.conversationRemoved(conversationId, callerId, "LEFT",
+                    state.epoch());
+        }
+        return state.deleted();
+    }
+
+    private record LeaveState(List<Long> memberIds, long epoch, boolean deleted) {
     }
 
     @Override
@@ -212,18 +271,15 @@ public final class ConversationServiceImpl implements ConversationService {
             if (!conversationDao.removeMember(conversationId, targetUserId)) {
                 throw new NotFoundException("Member not found");
             }
-            boolean inviteRevoked = inviteCodeDao.revokeActiveByConversation(conversationId);
+            long epoch = conversationDao.bumpEpoch(conversationId);
             return new KickResult(conversationId,
-                    conversationDao.findMemberIds(conversationId), inviteRevoked);
+                    conversationDao.findMemberIds(conversationId), epoch, targetUserId);
         });
 
         eventPublisher.conversationChanged(conversationId, result.memberIds(),
-                "MEMBER_KICKED");
-        if (result.inviteRevoked()) {
-            eventPublisher.conversationChanged(conversationId, result.memberIds(),
-                    "INVITE_REVOKED");
-        }
-        eventPublisher.conversationRemoved(conversationId, targetUserId, "KICKED");
+                "MEMBER_KICKED", result.epoch(), targetUserId);
+        eventPublisher.conversationRemoved(conversationId, targetUserId, "KICKED",
+                result.epoch());
         return result;
     }
 
@@ -267,7 +323,8 @@ public final class ConversationServiceImpl implements ConversationService {
     private void publishChanged(ConversationDetails details, String reason) {
         eventPublisher.conversationChanged(
                 details.getConversation().getConversationId(),
-                details.getMemberIds(), reason);
+                details.getMemberIds(), reason,
+                details.getConversation().getEpoch(), null);
     }
 
     private static ConversationDetails details(Conversation conversation,

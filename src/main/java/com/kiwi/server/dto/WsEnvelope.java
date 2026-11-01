@@ -14,6 +14,10 @@ public class WsEnvelope {
     private String type;
     private Long conversationId;
     private Long messageId;
+    private Long sequence;
+    private Long senderId;
+    private Long recipientId;
+    private Long epoch;
     private String clientMsgId;
     private String ciphertext;
     private String iv;
@@ -22,6 +26,8 @@ public class WsEnvelope {
     private Boolean duplicate;
     private String error;
     private String reason;
+    private Long affectedUserId;
+    private Long userId;
     private List<Long> memberIds;
 
     public static WsEnvelope ping() {
@@ -41,6 +47,10 @@ public class WsEnvelope {
         envelope.type = "MESSAGE";
         envelope.conversationId = message.getConversationId();
         envelope.messageId = message.getMessageId();
+        envelope.sequence = message.getMessageId();
+        envelope.senderId = message.getSenderId();
+        envelope.recipientId = message.getRecipientId();
+        envelope.epoch = message.getEpoch();
         envelope.clientMsgId = message.getClientMsgId();
         envelope.ciphertext = message.getCiphertext();
         envelope.iv = message.getIv();
@@ -54,6 +64,7 @@ public class WsEnvelope {
         envelope.type = "ACK";
         envelope.conversationId = result.message().getConversationId();
         envelope.messageId = result.message().getMessageId();
+        envelope.sequence = result.message().getMessageId();
         envelope.clientMsgId = result.message().getClientMsgId();
         envelope.createdAt = result.message().getCreatedAt();
         envelope.duplicate = result.duplicate();
@@ -69,20 +80,25 @@ public class WsEnvelope {
     }
 
     public static WsEnvelope changed(long conversationId, Collection<Long> memberIds,
-                                     String reason) {
+                                     String reason, long epoch, Long affectedUserId) {
         WsEnvelope envelope = new WsEnvelope();
         envelope.type = "CONVERSATION_CHANGED";
         envelope.conversationId = conversationId;
         envelope.memberIds = List.copyOf(memberIds);
         envelope.reason = reason;
+        envelope.epoch = epoch;
+        envelope.affectedUserId = affectedUserId;
         return envelope;
     }
 
-    public static WsEnvelope removed(long conversationId, String reason) {
+    public static WsEnvelope removed(long conversationId, long userId, String reason,
+                                     long epoch) {
         WsEnvelope envelope = new WsEnvelope();
         envelope.type = "CONVERSATION_REMOVED";
         envelope.conversationId = conversationId;
+        envelope.userId = userId;
         envelope.reason = reason;
+        envelope.epoch = epoch;
         return envelope;
     }
 
@@ -115,6 +131,38 @@ public class WsEnvelope {
 
     public void setMessageId(Long messageId) {
         this.messageId = messageId;
+    }
+
+    public Long getSequence() {
+        return sequence;
+    }
+
+    public void setSequence(Long sequence) {
+        this.sequence = sequence;
+    }
+
+    public Long getSenderId() {
+        return senderId;
+    }
+
+    public void setSenderId(Long senderId) {
+        this.senderId = senderId;
+    }
+
+    public Long getRecipientId() {
+        return recipientId;
+    }
+
+    public void setRecipientId(Long recipientId) {
+        this.recipientId = recipientId;
+    }
+
+    public Long getEpoch() {
+        return epoch;
+    }
+
+    public void setEpoch(Long epoch) {
+        this.epoch = epoch;
     }
 
     public String getClientMsgId() {
@@ -187,5 +235,21 @@ public class WsEnvelope {
 
     public void setMemberIds(List<Long> memberIds) {
         this.memberIds = memberIds;
+    }
+
+    public Long getAffectedUserId() {
+        return affectedUserId;
+    }
+
+    public void setAffectedUserId(Long affectedUserId) {
+        this.affectedUserId = affectedUserId;
+    }
+
+    public Long getUserId() {
+        return userId;
+    }
+
+    public void setUserId(Long userId) {
+        this.userId = userId;
     }
 }

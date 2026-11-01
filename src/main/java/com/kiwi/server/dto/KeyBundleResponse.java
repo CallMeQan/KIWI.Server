@@ -7,20 +7,18 @@ import java.time.Instant;
  */
 public class KeyBundleResponse {
     private long userId;
-    private String identityKey;
-    private String signedPreKey;
-    private String preKeySignature;
+    private String encryptionPublicKey;
+    private String identitySigningPublicKey;
     private Instant updatedAt;
 
     public KeyBundleResponse() {
     }
 
-    public KeyBundleResponse(long userId, String identityKey, String signedPreKey,
-                             String preKeySignature, Instant updatedAt) {
+    public KeyBundleResponse(long userId, String encryptionPublicKey,
+                             String identitySigningPublicKey, Instant updatedAt) {
         this.userId = userId;
-        this.identityKey = identityKey;
-        this.signedPreKey = signedPreKey;
-        this.preKeySignature = preKeySignature;
+        this.encryptionPublicKey = encryptionPublicKey;
+        this.identitySigningPublicKey = identitySigningPublicKey;
         this.updatedAt = updatedAt;
     }
 
@@ -32,28 +30,20 @@ public class KeyBundleResponse {
         this.userId = userId;
     }
 
-    public String getIdentityKey() {
-        return identityKey;
+    public String getEncryptionPublicKey() {
+        return encryptionPublicKey;
     }
 
-    public void setIdentityKey(String identityKey) {
-        this.identityKey = identityKey;
+    public void setEncryptionPublicKey(String encryptionPublicKey) {
+        this.encryptionPublicKey = encryptionPublicKey;
     }
 
-    public String getSignedPreKey() {
-        return signedPreKey;
+    public String getIdentitySigningPublicKey() {
+        return identitySigningPublicKey;
     }
 
-    public void setSignedPreKey(String signedPreKey) {
-        this.signedPreKey = signedPreKey;
-    }
-
-    public String getPreKeySignature() {
-        return preKeySignature;
-    }
-
-    public void setPreKeySignature(String preKeySignature) {
-        this.preKeySignature = preKeySignature;
+    public void setIdentitySigningPublicKey(String identitySigningPublicKey) {
+        this.identitySigningPublicKey = identitySigningPublicKey;
     }
 
     public Instant getUpdatedAt() {

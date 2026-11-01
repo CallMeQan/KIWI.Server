@@ -8,12 +8,15 @@ import com.kiwi.server.auth.services.PasswordHasher;
 import com.kiwi.server.auth.services.TokenService;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.AuthSessionDao;
+import com.kiwi.server.dao.KeyBundleDao;
 import com.kiwi.server.dao.ProfileDao;
 import com.kiwi.server.dao.UserDao;
 import com.kiwi.server.exception.UnauthorizedException;
 import com.kiwi.server.model.AuthSession;
+import com.kiwi.server.model.KeyBundle;
 import com.kiwi.server.model.Profile;
 import com.kiwi.server.model.User;
+import com.kiwi.server.service.KeyValidator;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -32,6 +35,7 @@ public final class AuthServiceImpl implements AuthService {
     private final Database database;
     private final UserDao userDao;
     private final ProfileDao profileDao;
+    private final KeyBundleDao keyBundleDao;
     private final AuthSessionDao sessionDao;
     private final PasswordHasher passwordHasher;
     private final TokenService tokenService;
@@ -41,18 +45,21 @@ public final class AuthServiceImpl implements AuthService {
     private volatile AuthSessionListener sessionListener = AuthSessionListener.NOOP;
 
     public AuthServiceImpl(Database database, UserDao userDao, ProfileDao profileDao,
-                           AuthSessionDao sessionDao, PasswordHasher passwordHasher,
-                           TokenService tokenService, long tokenTtlMinutes) {
-        this(database, userDao, profileDao, sessionDao, passwordHasher, tokenService,
-                tokenTtlMinutes, Clock.systemUTC());
+                           KeyBundleDao keyBundleDao, AuthSessionDao sessionDao,
+                           PasswordHasher passwordHasher, TokenService tokenService,
+                           long tokenTtlMinutes) {
+        this(database, userDao, profileDao, keyBundleDao, sessionDao, passwordHasher,
+                tokenService, tokenTtlMinutes, Clock.systemUTC());
     }
 
     AuthServiceImpl(Database database, UserDao userDao, ProfileDao profileDao,
-                    AuthSessionDao sessionDao, PasswordHasher passwordHasher,
-                    TokenService tokenService, long tokenTtlMinutes, Clock clock) {
+                    KeyBundleDao keyBundleDao, AuthSessionDao sessionDao,
+                    PasswordHasher passwordHasher, TokenService tokenService,
+                    long tokenTtlMinutes, Clock clock) {
         this.database = Objects.requireNonNull(database, "database");
         this.userDao = Objects.requireNonNull(userDao, "userDao");
         this.profileDao = Objects.requireNonNull(profileDao, "profileDao");
+        this.keyBundleDao = Objects.requireNonNull(keyBundleDao, "keyBundleDao");
         this.sessionDao = Objects.requireNonNull(sessionDao, "sessionDao");
         this.passwordHasher = Objects.requireNonNull(passwordHasher, "passwordHasher");
         this.tokenService = Objects.requireNonNull(tokenService, "tokenService");
@@ -69,21 +76,47 @@ public final class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public UserAccount register(String username, String password) {
+    public LoginResult register(String username, String password,
+                                String encryptionPublicKey,
+                                String identitySigningPublicKey) {
         logger.debug("Registering new account");
         String normalizedUsername = AuthValidator.requireValidUsername(username);
         AuthValidator.requireValidPassword(password);
+        KeyValidator.requireValid(encryptionPublicKey, identitySigningPublicKey);
         String passwordHash = passwordHasher.hash(password);
 
-        return database.inTransaction(connection -> {
-            User user = userDao.insert(new User(normalizedUsername, passwordHash));
-            profileDao.insertEmpty(user.getId());
-            Profile profile = profileDao.findByUserId(user.getId())
-                    .orElseThrow(() -> new IllegalStateException(
-                            "Profile row missing after registration"));
-            logger.debug("Account created userId={}", user.getId());
-            return new UserAccount(user, profile);
+        Instant issuedAt = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+        Instant expiresAt = issuedAt.plus(tokenTtlMinutes, ChronoUnit.MINUTES);
+        UUID sessionId = UUID.randomUUID();
+
+        User user = database.inTransaction(connection -> {
+            User created = userDao.insert(new User(normalizedUsername, passwordHash));
+            profileDao.insertEmpty(created.getId());
+            KeyBundle bundle = new KeyBundle();
+            bundle.setUserId(created.getId());
+            bundle.setEncryptionPublicKey(encryptionPublicKey);
+            bundle.setIdentitySigningPublicKey(identitySigningPublicKey);
+            keyBundleDao.upsert(bundle);
+            sessionDao.revokeAllActive(created.getId(), issuedAt);
+            sessionDao.insert(new AuthSession(sessionId, created.getId(),
+                    issuedAt, expiresAt));
+            logger.debug("Account created userId={}", created.getId());
+            return created;
         });
+
+        String token;
+        try {
+            token = tokenService.issue(user.getId(), user.getUsername(), sessionId,
+                    issuedAt, expiresAt);
+        } catch (RuntimeException e) {
+            try {
+                sessionDao.revoke(sessionId, user.getId(), clock.instant());
+            } catch (RuntimeException revokeFailure) {
+                e.addSuppressed(revokeFailure);
+            }
+            throw e;
+        }
+        return new LoginResult(user, token, issuedAt, expiresAt, sessionId);
     }
 
     @Override

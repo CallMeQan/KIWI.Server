@@ -8,9 +8,8 @@ import java.time.Instant;
  */
 public class KeyBundle {
     private long userId;
-    private String identityKey;
-    private String signedPreKey;
-    private String preKeySignature;
+    private String encryptionPublicKey;
+    private String identitySigningPublicKey;
     private Instant updatedAt;
 
     public long getUserId() {
@@ -21,28 +20,20 @@ public class KeyBundle {
         this.userId = userId;
     }
 
-    public String getIdentityKey() {
-        return identityKey;
+    public String getEncryptionPublicKey() {
+        return encryptionPublicKey;
     }
 
-    public void setIdentityKey(String identityKey) {
-        this.identityKey = identityKey;
+    public void setEncryptionPublicKey(String encryptionPublicKey) {
+        this.encryptionPublicKey = encryptionPublicKey;
     }
 
-    public String getSignedPreKey() {
-        return signedPreKey;
+    public String getIdentitySigningPublicKey() {
+        return identitySigningPublicKey;
     }
 
-    public void setSignedPreKey(String signedPreKey) {
-        this.signedPreKey = signedPreKey;
-    }
-
-    public String getPreKeySignature() {
-        return preKeySignature;
-    }
-
-    public void setPreKeySignature(String preKeySignature) {
-        this.preKeySignature = preKeySignature;
+    public void setIdentitySigningPublicKey(String identitySigningPublicKey) {
+        this.identitySigningPublicKey = identitySigningPublicKey;
     }
 
     public Instant getUpdatedAt() {

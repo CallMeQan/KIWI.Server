@@ -19,16 +19,15 @@ public final class KeyServiceImpl implements KeyService {
     }
 
     @Override
-    public KeyBundle upload(long userId, String identityKey, String signedPreKey,
-                            String preKeySignature) {
-        KeyValidator.requireValid(identityKey, signedPreKey, preKeySignature);
+    public KeyBundle upload(long userId, String encryptionPublicKey,
+                            String identitySigningPublicKey) {
+        KeyValidator.requireValid(encryptionPublicKey, identitySigningPublicKey);
         logger.debug("Uploading key bundle userId={}", userId);
 
         KeyBundle bundle = new KeyBundle();
         bundle.setUserId(userId);
-        bundle.setIdentityKey(identityKey);
-        bundle.setSignedPreKey(signedPreKey);
-        bundle.setPreKeySignature(preKeySignature);
+        bundle.setEncryptionPublicKey(encryptionPublicKey);
+        bundle.setIdentitySigningPublicKey(identitySigningPublicKey);
         return keyBundleDao.upsert(bundle);
     }
 

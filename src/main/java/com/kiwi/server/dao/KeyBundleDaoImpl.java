@@ -17,18 +17,17 @@ public final class KeyBundleDaoImpl implements KeyBundleDao {
     private static final Logger logger = LoggerFactory.getLogger(KeyBundleDaoImpl.class);
     private static final String UPSERT_SQL =
             "INSERT INTO key_bundles "
-                    + "(user_id, identity_key, signed_pre_key, pre_key_signature) "
-                    + "VALUES (?, ?, ?, ?) "
+                    + "(user_id, encryption_public_key, identity_signing_public_key) "
+                    + "VALUES (?, ?, ?) "
                     + "ON CONFLICT (user_id) DO UPDATE "
-                    + "SET identity_key = EXCLUDED.identity_key, "
-                    + "signed_pre_key = EXCLUDED.signed_pre_key, "
-                    + "pre_key_signature = EXCLUDED.pre_key_signature, "
+                    + "SET encryption_public_key = EXCLUDED.encryption_public_key, "
+                    + "identity_signing_public_key = EXCLUDED.identity_signing_public_key, "
                     + "updated_at = now() "
-                    + "RETURNING user_id, identity_key, signed_pre_key, "
-                    + "pre_key_signature, updated_at";
+                    + "RETURNING user_id, encryption_public_key, "
+                    + "identity_signing_public_key, updated_at";
     private static final String FIND_BY_USER_ID_SQL =
-            "SELECT kb.user_id, kb.identity_key, kb.signed_pre_key, "
-                    + "kb.pre_key_signature, kb.updated_at "
+            "SELECT kb.user_id, kb.encryption_public_key, "
+                    + "kb.identity_signing_public_key, kb.updated_at "
                     + "FROM key_bundles kb "
                     + "JOIN users u ON u.id = kb.user_id "
                     + "WHERE kb.user_id = ? AND u.deleted_at IS NULL";
@@ -46,9 +45,8 @@ public final class KeyBundleDaoImpl implements KeyBundleDao {
         return database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(UPSERT_SQL)) {
                 statement.setLong(1, bundle.getUserId());
-                statement.setString(2, bundle.getIdentityKey());
-                statement.setString(3, bundle.getSignedPreKey());
-                statement.setString(4, bundle.getPreKeySignature());
+                statement.setString(2, bundle.getEncryptionPublicKey());
+                statement.setString(3, bundle.getIdentitySigningPublicKey());
                 try (ResultSet resultSet = statement.executeQuery()) {
                     if (!resultSet.next()) {
                         throw new SQLException("Key bundle upsert did not return a row");
@@ -78,9 +76,9 @@ public final class KeyBundleDaoImpl implements KeyBundleDao {
     private static KeyBundle mapBundle(ResultSet resultSet) throws SQLException {
         KeyBundle bundle = new KeyBundle();
         bundle.setUserId(resultSet.getLong("user_id"));
-        bundle.setIdentityKey(resultSet.getString("identity_key"));
-        bundle.setSignedPreKey(resultSet.getString("signed_pre_key"));
-        bundle.setPreKeySignature(resultSet.getString("pre_key_signature"));
+        bundle.setEncryptionPublicKey(resultSet.getString("encryption_public_key"));
+        bundle.setIdentitySigningPublicKey(
+                resultSet.getString("identity_signing_public_key"));
         bundle.setUpdatedAt(JdbcUtil.toInstant(
                 resultSet.getObject("updated_at", OffsetDateTime.class)));
         return bundle;

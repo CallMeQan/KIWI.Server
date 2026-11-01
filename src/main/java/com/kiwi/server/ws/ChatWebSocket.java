@@ -91,10 +91,11 @@ public final class ChatWebSocket implements Session.Listener.AutoDemanding {
         }
 
         try {
-            var result = messageService.send(user.userId(), user.sessionId(),
+            var result = messageService.send(user.userId(), wsSession.connectionId(),
                     new SendMessageCommand(envelope.getConversationId(),
                             envelope.getCiphertext(), envelope.getIv(),
-                            envelope.getMessageType(), envelope.getClientMsgId()));
+                            envelope.getMessageType(), envelope.getClientMsgId(),
+                            envelope.getEpoch(), envelope.getRecipientId()));
             registry.send(wsSession, WsEnvelope.ack(result));
         } catch (ApiException e) {
             registry.send(wsSession, WsEnvelope.error(e.getMessage(),

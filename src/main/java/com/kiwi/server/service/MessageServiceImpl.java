@@ -6,6 +6,8 @@ import com.kiwi.server.dao.MessageDao;
 import com.kiwi.server.exception.ForbiddenException;
 import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.exception.ValidationException;
+import com.kiwi.server.exception.ConflictException;
+import com.kiwi.server.model.Conversation;
 import com.kiwi.server.model.ConversationMember;
 import com.kiwi.server.model.Message;
 import com.kiwi.server.model.MessagePage;
@@ -23,9 +25,9 @@ public final class MessageServiceImpl implements MessageService {
     private static final int MAX_CIPHERTEXT_CHARS = 1_000_000;
     private static final int MAX_IV_CHARS = 64;
     private static final int MAX_CLIENT_MSG_ID_CHARS = 64;
-    private static final int MAX_LIMIT = 500;
+    private static final int MAX_LIMIT = 1000;
     private static final List<String> MESSAGE_TYPES =
-            List.of("TEXT", "FILE_KEY", "SENDER_KEY_DIST");
+            List.of("TEXT", "SENDER_KEY", "FILE_KEY");
 
     private final Database database;
     private final ConversationDao conversationDao;
@@ -51,21 +53,29 @@ public final class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    public SendResult send(long senderId, UUID senderSessionId,
+    public SendResult send(long senderId, UUID senderConnectionId,
                            SendMessageCommand command) {
         Objects.requireNonNull(command, "command");
         validate(command);
 
-        SendResult result = database.inTransaction(connection -> {
+        SendOutcome outcome = database.inTransaction(connection -> {
             if (!conversationDao.lockConversation(command.conversationId())) {
                 throw new NotFoundException("Conversation not found");
             }
             ConversationMember member = conversationDao.findMember(
                             command.conversationId(), senderId)
                     .orElseThrow(() -> new ForbiddenException("Not a conversation member"));
+            Conversation conversation = conversationDao.findById(command.conversationId())
+                    .orElseThrow(() -> new NotFoundException("Conversation not found"));
+
+            Long epoch = validateEpoch(conversation, command);
+            validateRecipient(conversation, senderId, command);
 
             Message message = new Message();
             message.setConversationId(command.conversationId());
+            message.setSenderId(senderId);
+            message.setRecipientId(command.recipientId());
+            message.setEpoch(epoch);
             message.setCiphertext(command.ciphertext());
             message.setIv(command.iv());
             message.setMessageType(command.messageType());
@@ -77,24 +87,27 @@ public final class MessageServiceImpl implements MessageService {
                         message.getMessageId())) {
                     throw new NotFoundException("Conversation not found");
                 }
-                return new SendResult(message, false);
+                List<Long> recipients = conversationDao
+                        .findMemberIdsWithHistoryFloorBelow(command.conversationId(),
+                                message.getMessageId());
+                return new SendOutcome(new SendResult(message, false), recipients);
             }
 
             Message existing = messageDao.findByClientMsgId(command.conversationId(),
-                            command.clientMsgId())
+                            senderId, command.recipientId(), command.clientMsgId())
                     .orElseThrow(() -> new IllegalStateException(
                             "Duplicate message row is missing"));
             logger.debug("Duplicate message conversationId={} messageId={}",
                     command.conversationId(), existing.getMessageId());
-            return new SendResult(existing, true);
+            return new SendOutcome(new SendResult(existing, true), List.of());
         });
 
+        SendResult result = outcome.result();
         if (!result.duplicate()) {
             try {
-                List<Long> memberIds = conversationDao.findMemberIds(
-                        result.message().getConversationId());
                 eventPublisher.messageCreated(result.message().getConversationId(),
-                        memberIds, senderId, senderSessionId, result.message());
+                        outcome.recipientIds(), senderId, senderConnectionId,
+                        result.message());
             } catch (RuntimeException e) {
                 logger.warn("Message push failed conversationId={} messageId={}",
                         result.message().getConversationId(),
@@ -102,6 +115,29 @@ public final class MessageServiceImpl implements MessageService {
             }
         }
         return result;
+    }
+
+    private record SendOutcome(SendResult result, List<Long> recipientIds) {
+    }
+
+    @Override
+    public MessagePage sync(long userId, Long since, int limit) {
+        if (since != null && since < 0) {
+            throw new ValidationException("since must not be negative");
+        }
+        if (limit < 1 || limit > MAX_LIMIT) {
+            throw new ValidationException("limit must be between 1 and " + MAX_LIMIT);
+        }
+        long cursor = since == null ? 0L : since;
+        List<Message> rows = messageDao.findSyncAfter(userId, cursor, limit + 1);
+        boolean hasMore = rows.size() > limit;
+        if (hasMore) {
+            rows = rows.subList(0, limit);
+        }
+        long nextCursor = rows.isEmpty()
+                ? cursor
+                : rows.get(rows.size() - 1).getMessageId();
+        return new MessagePage(List.copyOf(rows), nextCursor, hasMore);
     }
 
     @Override
@@ -121,9 +157,9 @@ public final class MessageServiceImpl implements MessageService {
         ConversationMember member = conversationDao.findMember(conversationId, userId)
                 .orElseThrow(() -> new ForbiddenException("Not a conversation member"));
 
-        long requested = since != null ? since : member.getLastDeliveredMsgId();
+        long requested = since != null ? since : 0L;
         long cursor = Math.max(requested, member.getHistoryFloorMsgId());
-        List<Message> rows = messageDao.findAfter(conversationId, cursor, limit + 1);
+        List<Message> rows = messageDao.findAfter(conversationId, userId, cursor, limit + 1);
         boolean hasMore = rows.size() > limit;
         if (hasMore) {
             rows = rows.subList(0, limit);
@@ -134,14 +170,38 @@ public final class MessageServiceImpl implements MessageService {
         return new MessagePage(List.copyOf(rows), nextCursor, hasMore);
     }
 
-    @Override
-    public void advanceCursor(long userId, long conversationId, long messageId) {
-        if (messageId < 0) {
+    private Long validateEpoch(Conversation conversation, SendMessageCommand command) {
+        if (!conversation.supportsGroupMetadata()) {
+            return null;
+        }
+        if (command.epoch() == null || command.epoch() < 0
+                || command.epoch() > conversation.getEpoch()) {
+            throw new ConflictException("Message epoch is ahead of the conversation");
+        }
+        return command.epoch();
+    }
+
+    private void validateRecipient(Conversation conversation, long senderId,
+                                   SendMessageCommand command) {
+        if (!"SENDER_KEY".equals(command.messageType())) {
+            if (command.recipientId() != null) {
+                throw new ValidationException(
+                        "recipientId is only allowed for SENDER_KEY messages");
+            }
             return;
         }
-        if (!messageDao.advanceCursor(conversationId, userId, messageId)) {
-            logger.debug("Cursor advance found no membership conversationId={} userId={}",
-                    conversationId, userId);
+        if (!conversation.supportsGroupMetadata()) {
+            throw new ValidationException("Sender key packages belong to group conversations");
+        }
+        if (command.recipientId() == null) {
+            throw new ValidationException("recipientId is required for SENDER_KEY messages");
+        }
+        if (command.recipientId() == senderId) {
+            throw new ValidationException("A sender key package cannot target its sender");
+        }
+        if (conversationDao.findMember(command.conversationId(),
+                command.recipientId()).isEmpty()) {
+            throw new ForbiddenException("Recipient is not a conversation member");
         }
     }
 

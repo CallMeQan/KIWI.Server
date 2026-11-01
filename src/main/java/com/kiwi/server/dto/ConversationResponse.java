@@ -13,6 +13,7 @@ public class ConversationResponse {
     private Instant createdAt;
     private List<Long> memberIds;
     private String myRole;
+    private long epoch;
     private long lastMsgId;
 
     public ConversationResponse() {
@@ -20,13 +21,14 @@ public class ConversationResponse {
 
     public ConversationResponse(long conversationId, String type, String encryptedMeta,
                                 Instant createdAt, List<Long> memberIds,
-                                String myRole, long lastMsgId) {
+                                String myRole, long epoch, long lastMsgId) {
         this.conversationId = conversationId;
         this.type = type;
         this.encryptedMeta = encryptedMeta;
         this.createdAt = createdAt;
         this.memberIds = memberIds;
         this.myRole = myRole;
+        this.epoch = epoch;
         this.lastMsgId = lastMsgId;
     }
 
@@ -76,6 +78,14 @@ public class ConversationResponse {
 
     public void setMyRole(String myRole) {
         this.myRole = myRole;
+    }
+
+    public long getEpoch() {
+        return epoch;
+    }
+
+    public void setEpoch(long epoch) {
+        this.epoch = epoch;
     }
 
     public long getLastMsgId() {

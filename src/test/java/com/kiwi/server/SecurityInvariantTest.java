@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SecurityInvariantTest {
     private static final Path SOURCE_ROOT = Path.of("src/main/java/com/kiwi/server");
     private static final Set<String> SCANNED_PACKAGES = Set.of(
-            "service", "http", "dao", "delivery", "invite", "ws");
+            "service", "http", "dao", "delivery", "view", "ws");
     private static final List<String> FORBIDDEN_IMPORTS = List.of(
             "javax.crypto.Cipher",
             "java.security.Signature",

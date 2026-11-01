@@ -13,7 +13,6 @@ public class ConversationMember {
     private long userId;
     private String role;
     private Instant joinedAt;
-    private long lastDeliveredMsgId;
     private long historyFloorMsgId;
     private Instant lastReadAt;
 
@@ -51,14 +50,6 @@ public class ConversationMember {
 
     public void setJoinedAt(Instant joinedAt) {
         this.joinedAt = joinedAt;
-    }
-
-    public long getLastDeliveredMsgId() {
-        return lastDeliveredMsgId;
-    }
-
-    public void setLastDeliveredMsgId(long lastDeliveredMsgId) {
-        this.lastDeliveredMsgId = lastDeliveredMsgId;
     }
 
     public long getHistoryFloorMsgId() {

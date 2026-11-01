@@ -10,6 +10,7 @@ public abstract class Conversation {
     private long conversationId;
     private String encryptedMeta;
     private long lastMsgId;
+    private long epoch;
     private Instant createdAt;
 
     public abstract String getType();
@@ -40,6 +41,14 @@ public abstract class Conversation {
 
     public void setLastMsgId(long lastMsgId) {
         this.lastMsgId = lastMsgId;
+    }
+
+    public long getEpoch() {
+        return epoch;
+    }
+
+    public void setEpoch(long epoch) {
+        this.epoch = epoch;
     }
 
     public Instant getCreatedAt() {

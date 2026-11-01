@@ -4,18 +4,14 @@ import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
 import com.kiwi.server.dao.ConversationDaoImpl;
-import com.kiwi.server.dao.GroupInviteCodeDao;
-import com.kiwi.server.dao.GroupInviteCodeDaoImpl;
 import com.kiwi.server.dao.MessageDao;
 import com.kiwi.server.dao.MessageDaoImpl;
 import com.kiwi.server.dao.UserDao;
 import com.kiwi.server.dao.UserDaoImpl;
+import com.kiwi.server.exception.ConflictException;
 import com.kiwi.server.exception.ForbiddenException;
 import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.exception.ValidationException;
-import com.kiwi.server.invite.GroupInviteService;
-import com.kiwi.server.invite.GroupInviteServiceImpl;
-import com.kiwi.server.invite.IssuedInvite;
 import com.kiwi.server.model.ConversationDetails;
 import com.kiwi.server.model.Message;
 import com.kiwi.server.model.MessagePage;
@@ -54,7 +50,6 @@ class MessageServiceIntegrationTest {
     private ConversationDao conversationDao;
     private MessageDao messageDao;
     private ConversationService conversationService;
-    private GroupInviteService inviteService;
     private MessageService messageService;
     private UserDao userDao;
     private RecordingMessagePublisher publisher;
@@ -79,13 +74,10 @@ class MessageServiceIntegrationTest {
                 Path.of("."), 1440);
         database = new Database(config);
         conversationDao = new ConversationDaoImpl(database);
-        GroupInviteCodeDao inviteCodeDao = new GroupInviteCodeDaoImpl(database);
         messageDao = new MessageDaoImpl(database);
         userDao = new UserDaoImpl(database);
         conversationService = new ConversationServiceImpl(database, conversationDao,
-                userDao, inviteCodeDao, new NoopConversationEventPublisher());
-        inviteService = new GroupInviteServiceImpl(database, conversationDao,
-                inviteCodeDao, new NoopConversationEventPublisher(), 1440);
+                userDao, new NoopConversationEventPublisher());
         publisher = new RecordingMessagePublisher();
         messageService = new MessageServiceImpl(database, conversationDao, messageDao,
                 publisher);
@@ -129,7 +121,7 @@ class MessageServiceIntegrationTest {
         SendResult second = messageService.send(aliceId, command(conversationId,
                 "cipher-2", "iv-2", "FILE_KEY", "client-2"));
         SendResult third = messageService.send(bobId, command(conversationId,
-                "cipher-3", "iv-3", "SENDER_KEY_DIST", "client-3"));
+                "cipher-3", "iv-3", "TEXT", "client-3"));
 
         assertFalse(first.duplicate());
         assertEquals(ciphertext, first.message().getCiphertext());
@@ -148,9 +140,9 @@ class MessageServiceIntegrationTest {
         assertFalse(page.hasMore());
         assertEquals(third.message().getMessageId(), page.nextCursor());
 
-        MessagePage again = fetchAndAdvance(bobId, conversationId, null, 100);
+        MessagePage again = fetchAndAdvance(bobId, conversationId, page.nextCursor(), 100);
         assertTrue(again.messages().isEmpty());
-        assertEquals(third.message().getMessageId(), again.nextCursor());
+        assertEquals(page.nextCursor(), again.nextCursor());
 
         MessagePage alicePage = fetchAndAdvance(aliceId, conversationId, null, 100);
         assertEquals(3, alicePage.messages().size());
@@ -179,27 +171,26 @@ class MessageServiceIntegrationTest {
         assertEquals(100L, countMessages(conversationId));
         assertFalse(first.hasMore());
 
-        MessagePage second = fetchAndAdvance(bobId, conversationId, null, 100);
+        MessagePage second = fetchAndAdvance(bobId, conversationId, first.nextCursor(), 100);
         assertTrue(second.messages().isEmpty());
     }
 
     @Test
     void groupCursorIsPerMember() {
         long conversationId = createGroup();
-        IssuedInvite invite = inviteService.mint(aliceId, conversationId);
-        inviteService.join(bobId, invite.code());
-        inviteService.join(charlieId, invite.code());
+        conversationService.addMember(aliceId, conversationId, bobId);
+        conversationService.addMember(aliceId, conversationId, charlieId);
 
         for (int i = 0; i < 5; i++) {
             messageService.send(aliceId, command(conversationId, "group-" + i,
-                    "iv-" + i, "TEXT", "group-" + i));
+                    "iv-" + i, "TEXT", "group-" + i, 0L, null));
         }
 
-        assertEquals(5, fetchAndAdvance(bobId, conversationId, null, 100)
-                .messages().size());
+        MessagePage bobPage = fetchAndAdvance(bobId, conversationId, null, 100);
+        assertEquals(5, bobPage.messages().size());
         assertEquals(5, fetchAndAdvance(charlieId, conversationId, null, 100)
                 .messages().size());
-        assertTrue(fetchAndAdvance(bobId, conversationId, null, 100)
+        assertTrue(fetchAndAdvance(bobId, conversationId, bobPage.nextCursor(), 100)
                 .messages().isEmpty());
     }
 
@@ -208,16 +199,15 @@ class MessageServiceIntegrationTest {
         long conversationId = createGroup();
         for (int i = 0; i < 3; i++) {
             messageService.send(aliceId, command(conversationId, "before-" + i,
-                    "iv-" + i, "TEXT", "before-" + i));
+                    "iv-" + i, "TEXT", "before-" + i, 0L, null));
         }
-        IssuedInvite invite = inviteService.mint(aliceId, conversationId);
-        inviteService.join(bobId, invite.code());
+        conversationService.addMember(aliceId, conversationId, bobId);
 
         MessagePage before = fetchAndAdvance(bobId, conversationId, 0L, 100);
         assertTrue(before.messages().isEmpty());
 
         messageService.send(aliceId, command(conversationId, "after", "iv-after",
-                "TEXT", "after"));
+                "TEXT", "after", 0L, null));
         MessagePage after = fetchAndAdvance(bobId, conversationId, null, 100);
         assertEquals(1, after.messages().size());
         assertEquals("after", after.messages().get(0).getCiphertext());
@@ -275,11 +265,133 @@ class MessageServiceIntegrationTest {
         assertTrue(history.messages().get(0).getMessageId() >= firstId);
     }
 
+    @Test
+    void senderIsDerivedFromArgumentNotRequest() {
+        long conversationId = createDirect();
+        SendResult result = messageService.send(aliceId, command(conversationId,
+                "cipher", "iv", "TEXT", "sender-check"));
+        assertEquals(aliceId, result.message().getSenderId());
+        assertEquals(aliceId, messageService.fetch(bobId, conversationId, 0L, 100)
+                .messages().get(0).getSenderId());
+    }
+
+    @Test
+    void groupMessageAcceptsCurrentAndStaleEpoch() {
+        long conversationId = createGroup();
+        assertEquals(0L, conversationDao.findById(conversationId).orElseThrow().getEpoch());
+        assertFalse(messageService.send(aliceId,
+                command(conversationId, "epoch-0", "iv", "TEXT", "epoch-0", 0L, null))
+                .duplicate());
+
+        conversationDao.bumpEpoch(conversationId);
+        assertFalse(messageService.send(aliceId,
+                command(conversationId, "epoch-1", "iv", "TEXT", "epoch-1", 1L, null))
+                .duplicate());
+        assertFalse(messageService.send(aliceId,
+                command(conversationId, "epoch-stale", "iv", "TEXT", "epoch-stale", 0L, null))
+                .duplicate());
+    }
+
+    @Test
+    void groupMessageRejectsFutureEpoch() {
+        long conversationId = createGroup();
+        long before = countMessages(conversationId);
+
+        assertThrows(ConflictException.class, () -> messageService.send(aliceId,
+                command(conversationId, "future", "iv", "TEXT", "future", 1L, null)));
+        assertEquals(before, countMessages(conversationId));
+    }
+
+    @Test
+    void directMessageIgnoresEpoch() {
+        long conversationId = createDirect();
+        SendResult result = messageService.send(aliceId,
+                command(conversationId, "direct", "iv", "TEXT", "direct", 5L, null));
+        assertEquals(null, result.message().getEpoch());
+    }
+
+    @Test
+    void senderKeyRequiresRecipientMember() {
+        long conversationId = createGroup();
+        joinBob(conversationId);
+
+        assertThrows(ForbiddenException.class, () -> messageService.send(aliceId,
+                command(conversationId, "package", "iv", "SENDER_KEY", "p-1", 0L,
+                        charlieId)));
+        assertThrows(ValidationException.class, () -> messageService.send(aliceId,
+                command(conversationId, "package", "iv", "SENDER_KEY", "p-2", 0L,
+                        aliceId)));
+        assertThrows(ValidationException.class, () -> messageService.send(aliceId,
+                command(conversationId, "package", "iv", "TEXT", "p-3", 0L, bobId)));
+
+        long directId = createDirect();
+        assertThrows(ValidationException.class, () -> messageService.send(aliceId,
+                command(directId, "package", "iv", "SENDER_KEY", "p-4", null, bobId)));
+    }
+
+    @Test
+    void sameClientMsgIdDedupsPerSenderAndRecipient() {
+        long conversationId = createGroup();
+        joinBob(conversationId);
+        joinCharlie(conversationId);
+
+        SendResult toBob = messageService.send(aliceId,
+                command(conversationId, "bob-package", "iv", "SENDER_KEY", "same", 0L,
+                        bobId));
+        SendResult retry = messageService.send(aliceId,
+                command(conversationId, "bob-package", "iv", "SENDER_KEY", "same", 0L,
+                        bobId));
+        assertFalse(toBob.duplicate());
+        assertTrue(retry.duplicate());
+        assertEquals(toBob.message().getMessageId(), retry.message().getMessageId());
+
+        SendResult toCharlie = messageService.send(aliceId,
+                command(conversationId, "charlie-package", "iv", "SENDER_KEY", "same", 0L,
+                        charlieId));
+        assertFalse(toCharlie.duplicate());
+        assertTrue(toCharlie.message().getMessageId() > toBob.message().getMessageId());
+        assertEquals(2L, countSenderKeyMessages(conversationId));
+    }
+
+    @Test
+    void pushRecipientsExcludeMembersWhoJoinedAfterTheMessage() {
+        long conversationId = createGroup();
+        SendResult message = messageService.send(aliceId,
+                command(conversationId, "before", "iv", "TEXT", "before", 0L, null));
+        conversationService.addMember(aliceId, conversationId, bobId);
+
+        var recipients = conversationDao.findMemberIdsWithHistoryFloorBelow(
+                conversationId, message.message().getMessageId());
+        assertFalse(recipients.contains(bobId),
+                "a member whose floor equals the message id must not be pushed");
+        assertTrue(recipients.contains(aliceId));
+    }
+
+    private void joinBob(long conversationId) {
+        conversationService.addMember(aliceId, conversationId, bobId);
+    }
+
+    private void joinCharlie(long conversationId) {
+        conversationService.addMember(aliceId, conversationId, charlieId);
+    }
+
+    private long countSenderKeyMessages(long conversationId) {
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT count(*) FROM messages "
+                            + "WHERE conversation_id = ? AND msg_type = 'SENDER_KEY'")) {
+                statement.setLong(1, conversationId);
+                try (var resultSet = statement.executeQuery()) {
+                    resultSet.next();
+                    return resultSet.getLong(1);
+                }
+            }
+        });
+    }
+
     private MessagePage fetchAndAdvance(long userId, long conversationId, Long since,
                                         int limit) {
-        MessagePage page = messageService.fetch(userId, conversationId, since, limit);
-        messageService.advanceCursor(userId, conversationId, page.nextCursor());
-        return page;
+        return messageService.fetch(userId, conversationId, since, limit);
     }
 
     private long createDirect() {
@@ -311,7 +423,14 @@ class MessageServiceIntegrationTest {
 
     private static SendMessageCommand command(long conversationId, String ciphertext,
                                               String iv, String type, String clientId) {
-        return new SendMessageCommand(conversationId, ciphertext, iv, type, clientId);
+        return command(conversationId, ciphertext, iv, type, clientId, null, null);
+    }
+
+    private static SendMessageCommand command(long conversationId, String ciphertext,
+                                              String iv, String type, String clientId,
+                                              Long epoch, Long recipientId) {
+        return new SendMessageCommand(conversationId, ciphertext, iv, type, clientId,
+                epoch, recipientId);
     }
 
     private static String uniqueUsername(String prefix) {
@@ -324,7 +443,7 @@ class MessageServiceIntegrationTest {
 
         @Override
         public void messageCreated(long conversationId, Collection<Long> memberIds,
-                                   long senderUserId, java.util.UUID senderSessionId,
+                                   long senderUserId, UUID senderConnectionId,
                                    Message message) {
             messages.add(message.getMessageId());
         }

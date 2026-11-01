@@ -5,16 +5,18 @@ import java.util.List;
 public class KickMemberResponse {
     private long conversationId;
     private List<Long> memberIds;
-    private boolean inviteRevoked;
+    private long epoch;
+    private long removedUserId;
 
     public KickMemberResponse() {
     }
 
     public KickMemberResponse(long conversationId, List<Long> memberIds,
-                              boolean inviteRevoked) {
+                              long epoch, long removedUserId) {
         this.conversationId = conversationId;
         this.memberIds = memberIds;
-        this.inviteRevoked = inviteRevoked;
+        this.epoch = epoch;
+        this.removedUserId = removedUserId;
     }
 
     public long getConversationId() {
@@ -33,11 +35,19 @@ public class KickMemberResponse {
         this.memberIds = memberIds;
     }
 
-    public boolean isInviteRevoked() {
-        return inviteRevoked;
+    public long getEpoch() {
+        return epoch;
     }
 
-    public void setInviteRevoked(boolean inviteRevoked) {
-        this.inviteRevoked = inviteRevoked;
+    public void setEpoch(long epoch) {
+        this.epoch = epoch;
+    }
+
+    public long getRemovedUserId() {
+        return removedUserId;
+    }
+
+    public void setRemovedUserId(long removedUserId) {
+        this.removedUserId = removedUserId;
     }
 }

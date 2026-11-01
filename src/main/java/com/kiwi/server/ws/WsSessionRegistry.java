@@ -90,17 +90,20 @@ public final class WsSessionRegistry implements MessageEventPublisher,
 
     @Override
     public void messageCreated(long conversationId, Collection<Long> memberIds,
-                               long senderUserId, UUID senderSessionId,
+                               long senderUserId, UUID senderConnectionId,
                                Message message) {
         WsEnvelope envelope = WsEnvelope.message(message);
-        for (long memberId : memberIds) {
+        Collection<Long> recipients = message.getRecipientId() == null
+                ? memberIds
+                : List.of(message.getRecipientId());
+        for (long memberId : recipients) {
             Set<WsSession> sessions = byUser.get(memberId);
             if (sessions == null) {
                 continue;
             }
             for (WsSession session : sessions) {
-                if (senderSessionId != null
-                        && senderSessionId.equals(session.sessionId())) {
+                if (senderConnectionId != null
+                        && senderConnectionId.equals(session.connectionId())) {
                     continue;
                 }
                 send(session, envelope);
@@ -110,14 +113,16 @@ public final class WsSessionRegistry implements MessageEventPublisher,
 
     @Override
     public void conversationChanged(long conversationId, Collection<Long> memberIds,
-                                    String reason) {
-        WsEnvelope envelope = WsEnvelope.changed(conversationId, memberIds, reason);
+                                    String reason, long epoch, Long affectedUserId) {
+        WsEnvelope envelope = WsEnvelope.changed(conversationId, memberIds, reason,
+                epoch, affectedUserId);
         sendToUsers(memberIds, envelope);
     }
 
     @Override
-    public void conversationRemoved(long conversationId, long userId, String reason) {
-        WsEnvelope envelope = WsEnvelope.removed(conversationId, reason);
+    public void conversationRemoved(long conversationId, long userId, String reason,
+                                    long epoch) {
+        WsEnvelope envelope = WsEnvelope.removed(conversationId, userId, reason, epoch);
         sendToUsers(List.of(userId), envelope);
     }
 

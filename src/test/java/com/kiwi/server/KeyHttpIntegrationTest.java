@@ -105,33 +105,31 @@ class KeyHttpIntegrationTest {
         long userId = register();
         String token = login();
 
-        String identity = "  identity-key+/=  ";
-        String signed = "signed-pre-key\nsecond-line";
-        String signature = "signature-value";
+        String encryption = "  encryption-key+/=  ";
+        String signing = "signing-key\nsecond-line";
 
-        HttpResponse<String> put = putBundle(token, identity, signed, signature);
+        HttpResponse<String> put = putBundle(token, encryption, signing);
         assertEquals(200, put.statusCode());
         JsonObject putData = json(put).getAsJsonObject("data");
         assertEquals(userId, putData.get("userId").getAsLong());
-        assertEquals(identity, putData.get("identityKey").getAsString());
-        assertEquals(signed, putData.get("signedPreKey").getAsString());
-        assertEquals(signature, putData.get("preKeySignature").getAsString());
+        assertEquals(encryption, putData.get("encryptionPublicKey").getAsString());
+        assertEquals(signing, putData.get("identitySigningPublicKey").getAsString());
         Instant firstUpdatedAt = Instant.parse(putData.get("updatedAt").getAsString());
         assertNotNull(firstUpdatedAt);
 
         HttpResponse<String> canonical = get("/api/keys/bundle/" + userId, token);
         assertEquals(200, canonical.statusCode());
         assertBundle(json(canonical).getAsJsonObject("data"), userId,
-                identity, signed, signature, firstUpdatedAt);
+                encryption, signing, firstUpdatedAt);
 
         HttpResponse<String> alias = get("/api/keys/" + userId, token);
         assertEquals(200, alias.statusCode());
         assertBundle(json(alias).getAsJsonObject("data"), userId,
-                identity, signed, signature, firstUpdatedAt);
+                encryption, signing, firstUpdatedAt);
 
         Thread.sleep(10L);
-        HttpResponse<String> replaced = putBundle(token, "identity-2",
-                "signed-2", "signature-2");
+        HttpResponse<String> replaced = putBundle(token, "encryption-2",
+                "signing-2");
         assertEquals(200, replaced.statusCode());
         JsonObject replacedData = json(replaced).getAsJsonObject("data");
         Instant secondUpdatedAt = Instant.parse(
@@ -140,17 +138,17 @@ class KeyHttpIntegrationTest {
 
         JsonObject fetchedReplacement = json(get("/api/keys/" + userId, token))
                 .getAsJsonObject("data");
-        assertEquals("identity-2", fetchedReplacement.get("identityKey").getAsString());
-        assertEquals("signed-2", fetchedReplacement.get("signedPreKey").getAsString());
-        assertEquals("signature-2",
-                fetchedReplacement.get("preKeySignature").getAsString());
+        assertEquals("encryption-2",
+                fetchedReplacement.get("encryptionPublicKey").getAsString());
+        assertEquals("signing-2",
+                fetchedReplacement.get("identitySigningPublicKey").getAsString());
     }
 
     @Test
     void anyAuthenticatedUserCanFetchAnotherUsersBundle() throws Exception {
         long ownerId = register();
         String ownerToken = login();
-        putBundle(ownerToken, "owner-identity", "owner-signed", "owner-signature");
+        putBundle(ownerToken, "owner-encryption", "owner-signing");
 
         String otherUsername = uniqueUsername();
         register(otherUsername);
@@ -160,16 +158,16 @@ class KeyHttpIntegrationTest {
         assertEquals(200, response.statusCode());
         JsonObject data = json(response).getAsJsonObject("data");
         assertEquals(ownerId, data.get("userId").getAsLong());
-        assertEquals("owner-identity", data.get("identityKey").getAsString());
-        assertEquals("owner-signed", data.get("signedPreKey").getAsString());
-        assertEquals("owner-signature", data.get("preKeySignature").getAsString());
+        assertEquals("owner-encryption", data.get("encryptionPublicKey").getAsString());
+        assertEquals("owner-signing",
+                data.get("identitySigningPublicKey").getAsString());
     }
 
     @Test
     void missingBundleAndSoftDeletedUserReturnNotFound() throws Exception {
         long ownerId = register();
         String ownerToken = login();
-        putBundle(ownerToken, "identity", "signed", "signature");
+        putBundle(ownerToken, "encryption", "signing");
 
         assertEquals(404, get("/api/keys/bundle/" + (ownerId + 1_000_000L),
                 ownerToken).statusCode());
@@ -177,7 +175,7 @@ class KeyHttpIntegrationTest {
         String targetUsername = uniqueUsername();
         long targetId = register(targetUsername);
         String targetToken = login(targetUsername);
-        putBundle(targetToken, "target-identity", "target-signed", "target-signature");
+        putBundle(targetToken, "target-encryption", "target-signing");
 
         database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(
@@ -206,14 +204,14 @@ class KeyHttpIntegrationTest {
         assertEquals(400, missingBody.statusCode());
         assertFalse(json(missingBody).get("success").getAsBoolean());
 
-        HttpResponse<String> blankField = putBundle(token, " ", "signed", "signature");
+        HttpResponse<String> blankField = putBundle(token, " ", "signing");
         assertEquals(400, blankField.statusCode());
 
         HttpResponse<String> malformedId = get("/api/keys/bundle/not-a-number", token);
         assertEquals(400, malformedId.statusCode());
 
         HttpResponse<String> wrongPutMethod = postRaw("/api/keys/bundle", token,
-                JsonUtil.GSON.toJson(Map.of("identityKey", "a")));
+                JsonUtil.GSON.toJson(Map.of("encryptionPublicKey", "a")));
         assertEquals(405, wrongPutMethod.statusCode());
         assertEquals("PUT",
                 wrongPutMethod.headers().firstValue("Allow").orElse(null));
@@ -231,7 +229,9 @@ class KeyHttpIntegrationTest {
     private long register(String username) throws Exception {
         usernames.add(username);
         HttpResponse<String> response = postJson("/api/auth/register", null,
-                Map.of("username", username, "password", PASSWORD));
+                Map.of("username", username, "password", PASSWORD,
+                        "encryptionPublicKey", "encryption-" + username,
+                        "identitySigningPublicKey", "signing-" + username));
         assertEquals(201, response.statusCode());
         return userIdOf(username);
     }
@@ -254,13 +254,12 @@ class KeyHttpIntegrationTest {
         return json(response).getAsJsonObject("data").get("token").getAsString();
     }
 
-    private HttpResponse<String> putBundle(String token, String identityKey,
-                                           String signedPreKey, String preKeySignature)
+    private HttpResponse<String> putBundle(String token, String encryptionPublicKey,
+                                           String identitySigningPublicKey)
             throws Exception {
         return putRaw(token, JsonUtil.GSON.toJson(Map.of(
-                "identityKey", identityKey,
-                "signedPreKey", signedPreKey,
-                "preKeySignature", preKeySignature)));
+                "encryptionPublicKey", encryptionPublicKey,
+                "identitySigningPublicKey", identitySigningPublicKey)));
     }
 
     private HttpResponse<String> putRaw(String token, String body) throws Exception {
@@ -302,13 +301,11 @@ class KeyHttpIntegrationTest {
         return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 
-    private static void assertBundle(JsonObject data, long userId, String identity,
-                                     String signed, String signature,
-                                     Instant updatedAt) {
+    private static void assertBundle(JsonObject data, long userId, String encryption,
+                                     String signing, Instant updatedAt) {
         assertEquals(userId, data.get("userId").getAsLong());
-        assertEquals(identity, data.get("identityKey").getAsString());
-        assertEquals(signed, data.get("signedPreKey").getAsString());
-        assertEquals(signature, data.get("preKeySignature").getAsString());
+        assertEquals(encryption, data.get("encryptionPublicKey").getAsString());
+        assertEquals(signing, data.get("identitySigningPublicKey").getAsString());
         assertEquals(updatedAt, Instant.parse(data.get("updatedAt").getAsString()));
     }
 

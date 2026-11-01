@@ -11,5 +11,5 @@ import java.util.UUID;
  */
 public interface MessageEventPublisher {
     void messageCreated(long conversationId, Collection<Long> memberIds,
-                        long senderUserId, UUID senderSessionId, Message message);
+                        long senderUserId, UUID senderConnectionId, Message message);
 }

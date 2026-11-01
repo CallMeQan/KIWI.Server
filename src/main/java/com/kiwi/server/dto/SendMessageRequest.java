@@ -6,6 +6,8 @@ public class SendMessageRequest {
     private String iv;
     private String messageType;
     private String clientMsgId;
+    private Long epoch;
+    private Long recipientId;
 
     public long getConversationId() {
         return conversationId;
@@ -45,5 +47,21 @@ public class SendMessageRequest {
 
     public void setClientMsgId(String clientMsgId) {
         this.clientMsgId = clientMsgId;
+    }
+
+    public Long getEpoch() {
+        return epoch;
+    }
+
+    public void setEpoch(Long epoch) {
+        this.epoch = epoch;
+    }
+
+    public Long getRecipientId() {
+        return recipientId;
+    }
+
+    public void setRecipientId(Long recipientId) {
+        this.recipientId = recipientId;
     }
 }

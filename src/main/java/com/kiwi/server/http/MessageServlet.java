@@ -28,7 +28,7 @@ import org.slf4j.LoggerFactory;
 public final class MessageServlet extends BaseServlet {
     private static final Logger logger = LoggerFactory.getLogger(MessageServlet.class);
     private static final int DEFAULT_LIMIT = 100;
-    private static final int MAX_LIMIT = 500;
+    private static final int MAX_LIMIT = 1000;
 
     private final MessageService messageService;
 
@@ -59,7 +59,8 @@ public final class MessageServlet extends BaseServlet {
         SendMessageRequest body = readJson(req, SendMessageRequest.class);
         SendResult result = messageService.send(senderId,
                 new SendMessageCommand(body.getConversationId(), body.getCiphertext(),
-                        body.getIv(), body.getMessageType(), body.getClientMsgId()));
+                        body.getIv(), body.getMessageType(), body.getClientMsgId(),
+                        body.getEpoch(), body.getRecipientId()));
         logger.info("Message accepted conversationId={} messageId={} duplicate={}",
                 body.getConversationId(), result.message().getMessageId(),
                 result.duplicate());
@@ -79,12 +80,6 @@ public final class MessageServlet extends BaseServlet {
         writeJson(res, 200, ApiResponse.ok(response));
         res.getWriter().flush();
 
-        try {
-            messageService.advanceCursor(userId, conversationId, page.nextCursor());
-        } catch (RuntimeException e) {
-            logger.warn("Could not advance cursor conversationId={} userId={}",
-                    conversationId, userId);
-        }
         logger.debug("Fetched messages conversationId={} userId={} count={}",
                 conversationId, userId, response.getMessages().size());
     }

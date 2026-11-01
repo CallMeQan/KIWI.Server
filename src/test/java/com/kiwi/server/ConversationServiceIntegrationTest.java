@@ -4,12 +4,12 @@ import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
 import com.kiwi.server.dao.ConversationDaoImpl;
-import com.kiwi.server.dao.GroupInviteCodeDao;
-import com.kiwi.server.dao.GroupInviteCodeDaoImpl;
 import com.kiwi.server.dao.UserDao;
 import com.kiwi.server.dao.UserDaoImpl;
 import com.kiwi.server.exception.ForbiddenException;
 import com.kiwi.server.exception.ValidationException;
+import com.kiwi.server.exception.ConflictException;
+import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.model.Conversation;
 import com.kiwi.server.model.ConversationDetails;
 import com.kiwi.server.model.ConversationMember;
@@ -43,7 +43,6 @@ class ConversationServiceIntegrationTest {
 
     private Database database;
     private ConversationDao conversationDao;
-    private GroupInviteCodeDao inviteCodeDao;
     private ConversationService conversationService;
     private UserDao userDao;
     private long aliceId;
@@ -67,10 +66,9 @@ class ConversationServiceIntegrationTest {
                 Path.of("."), 1440);
         database = new Database(config);
         conversationDao = new ConversationDaoImpl(database);
-        inviteCodeDao = new GroupInviteCodeDaoImpl(database);
         userDao = new UserDaoImpl(database);
         conversationService = new ConversationServiceImpl(database, conversationDao,
-                userDao, inviteCodeDao);
+                userDao);
 
         aliceId = userDao.insert(new User(uniqueUsername("alice"), "hash")).getId();
         bobId = userDao.insert(new User(uniqueUsername("bob"), "hash")).getId();
@@ -175,8 +173,7 @@ class ConversationServiceIntegrationTest {
         ConversationDetails group = conversationService.createGroup(aliceId, "group-meta");
         long conversationId = group.getConversation().getConversationId();
         conversationIds.add(conversationId);
-        conversationDao.addMember(conversationId, bobId,
-                ConversationMember.ROLE_MEMBER, 0L, 0L);
+        conversationService.addMember(aliceId, conversationId, bobId);
 
         ConversationDetails bobView = conversationService.get(bobId, conversationId);
         assertEquals(ConversationMember.ROLE_MEMBER, bobView.getMyRole());
@@ -196,6 +193,132 @@ class ConversationServiceIntegrationTest {
 
         assertThrows(ValidationException.class, () -> conversationService.updateMeta(
                 aliceId, direct.getConversation().getConversationId(), "meta"));
+    }
+
+    @Test
+    void ownerAddsMemberAndBumpsEpoch() {
+        ConversationDetails group = conversationService.createGroup(aliceId, "meta");
+        long conversationId = group.getConversation().getConversationId();
+        conversationIds.add(conversationId);
+        assertEquals(0L, group.getConversation().getEpoch());
+
+        ConversationDetails added = conversationService.addMember(aliceId,
+                conversationId, bobId);
+        assertEquals(1L, added.getConversation().getEpoch());
+        assertEquals(List.of(aliceId, bobId), added.getMemberIds());
+        ConversationMember bob = conversationDao.findMember(conversationId, bobId)
+                .orElseThrow();
+        assertEquals(conversationDao.findById(conversationId).orElseThrow().getLastMsgId(),
+                bob.getHistoryFloorMsgId());
+    }
+
+    @Test
+    void nonOwnerCannotAddMember() {
+        long conversationId = createGroupWithBob();
+        assertThrows(ForbiddenException.class, () -> conversationService.addMember(
+                bobId, conversationId, charlieId));
+    }
+
+    @Test
+    void addingExistingMemberConflicts() {
+        long conversationId = createGroupWithBob();
+        assertThrows(ConflictException.class, () -> conversationService.addMember(
+                aliceId, conversationId, bobId));
+    }
+
+    @Test
+    void addingUnknownUserIsNotFound() {
+        ConversationDetails group = conversationService.createGroup(aliceId, "meta");
+        long conversationId = group.getConversation().getConversationId();
+        conversationIds.add(conversationId);
+        assertThrows(NotFoundException.class, () -> conversationService.addMember(
+                aliceId, conversationId, 9_999_999L));
+    }
+
+    @Test
+    void concurrentAddOfSameUserBumpsOnce() throws Exception {
+        ConversationDetails group = conversationService.createGroup(aliceId, "meta");
+        long conversationId = group.getConversation().getConversationId();
+        conversationIds.add(conversationId);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<Boolean> first = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                try {
+                    conversationService.addMember(aliceId, conversationId, bobId);
+                    return true;
+                } catch (ConflictException expected) {
+                    return false;
+                }
+            });
+            Future<Boolean> second = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                try {
+                    conversationService.addMember(aliceId, conversationId, bobId);
+                    return true;
+                } catch (ConflictException expected) {
+                    return false;
+                }
+            });
+            start.countDown();
+            List<Boolean> results = List.of(first.get(10, TimeUnit.SECONDS),
+                    second.get(10, TimeUnit.SECONDS));
+            assertEquals(1, results.stream().filter(Boolean::booleanValue).count());
+            assertEquals(1L, conversationDao.findById(conversationId).orElseThrow()
+                    .getEpoch());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void kickBumpsEpochAndReturnsRemovedUser() {
+        long conversationId = createGroupWithBob();
+        var result = conversationService.kick(aliceId, conversationId, bobId);
+        assertEquals(2L, result.epoch());
+        assertEquals(bobId, result.removedUserId());
+        assertEquals(List.of(aliceId), result.memberIds());
+    }
+
+    @Test
+    void leaveBumpsEpoch() {
+        long conversationId = createGroupWithBob();
+        conversationService.leave(bobId, conversationId);
+        assertEquals(2L, conversationDao.findById(conversationId).orElseThrow().getEpoch());
+    }
+
+    @Test
+    void ownerCannotLeaveWhileOthersRemain() {
+        long conversationId = createGroupWithBob();
+        assertThrows(ForbiddenException.class,
+                () -> conversationService.leave(aliceId, conversationId));
+    }
+
+    @Test
+    void lastOwnerLeaveDeletesGroup() {
+        ConversationDetails group = conversationService.createGroup(aliceId, "meta");
+        long conversationId = group.getConversation().getConversationId();
+        assertTrue(conversationService.leave(aliceId, conversationId));
+        assertTrue(conversationDao.findById(conversationId).isEmpty());
+    }
+
+    @Test
+    void updateMetaReturnsTheLockedEpochAfterMemberAdd() {
+        long conversationId = createGroupWithBob();
+        ConversationDetails updated = conversationService.updateMeta(aliceId,
+                conversationId, "new-meta");
+        assertEquals(1L, updated.getConversation().getEpoch());
+        assertEquals(1L, conversationService.get(aliceId, conversationId)
+                .getConversation().getEpoch());
+    }
+
+    private long createGroupWithBob() {
+        ConversationDetails group = conversationService.createGroup(aliceId, "meta");
+        long conversationId = group.getConversation().getConversationId();
+        conversationIds.add(conversationId);
+        conversationService.addMember(aliceId, conversationId, bobId);
+        return conversationId;
     }
 
     private long countDirectConversations() {

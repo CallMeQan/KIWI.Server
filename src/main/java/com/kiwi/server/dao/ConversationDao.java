@@ -26,7 +26,9 @@ public interface ConversationDao {
     boolean lockConversation(long conversationId);
 
     boolean addMember(long conversationId, long userId, String role,
-                      long initialCursor, long historyFloorMsgId);
+                      long historyFloorMsgId);
+
+    long bumpEpoch(long conversationId);
 
     boolean removeMember(long conversationId, long userId);
 
@@ -35,6 +37,12 @@ public interface ConversationDao {
     Optional<ConversationMember> findMember(long conversationId, long userId);
 
     List<Long> findMemberIds(long conversationId);
+
+    /**
+     * Members allowed to receive a message with the given id: those whose
+     * per-conversation history floor is strictly below it.
+     */
+    List<Long> findMemberIdsWithHistoryFloorBelow(long conversationId, long messageId);
 
     List<ConversationMember> findMembers(long conversationId);
 

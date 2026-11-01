@@ -8,6 +8,8 @@ import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.AuthSessionDao;
 import com.kiwi.server.dao.AuthSessionDaoImpl;
+import com.kiwi.server.dao.KeyBundleDao;
+import com.kiwi.server.dao.KeyBundleDaoImpl;
 import com.kiwi.server.dao.ProfileDao;
 import com.kiwi.server.dao.ProfileDaoImpl;
 import com.kiwi.server.dao.UserDao;
@@ -45,6 +47,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class AuthServiceIntegrationTest {
     private static final String JWT_SECRET = "0123456789abcdef0123456789abcdef";
     private static final String PASSWORD = "correct horse battery staple";
+    private static final String ENCRYPTION_KEY = "encryption-public-key";
+    private static final String SIGNING_KEY = "identity-signing-public-key";
 
     private Database database;
     private UserDao userDao;
@@ -71,8 +75,9 @@ class AuthServiceIntegrationTest {
         userDao = new UserDaoImpl(database);
         profileDao = new ProfileDaoImpl(database);
         sessionDao = new AuthSessionDaoImpl(database);
-        authService = new AuthServiceImpl(database, userDao, profileDao, sessionDao,
-                new BCryptPasswordHasher(),
+        KeyBundleDao keyBundleDao = new KeyBundleDaoImpl(database);
+        authService = new AuthServiceImpl(database, userDao, profileDao, keyBundleDao,
+                sessionDao, new BCryptPasswordHasher(),
                 new JwtTokenService(JWT_SECRET, "kiwi-server"), 1440);
     }
 
@@ -95,16 +100,17 @@ class AuthServiceIntegrationTest {
     void registerCreatesUserAndEmptyProfileWithoutToken() {
         String username = uniqueUsername();
 
-        UserAccount account = authService.register("  " + username + "  ", PASSWORD);
+        LoginResult account = register("  " + username + "  ", PASSWORD);
         userId = account.user().getId();
 
         assertTrue(userId > 0);
         assertEquals(username, account.user().getUsername());
         assertNotNull(account.user().getCreatedAt());
         assertFalse(account.user().isDeleted());
-        assertNotNull(account.profile());
-        assertEquals(userId, account.profile().getUserId());
-        assertNull(account.profile().getDisplayName());
+        UserAccount withProfile = authService.getAccount(userId);
+        assertNotNull(withProfile.profile());
+        assertEquals(userId, withProfile.profile().getUserId());
+        assertNull(withProfile.profile().getDisplayName());
 
         User loaded = userDao.findById(userId).orElseThrow();
         assertTrue(loaded.getPasswordHash().startsWith("$2a$12$"));
@@ -118,17 +124,17 @@ class AuthServiceIntegrationTest {
     @Test
     void duplicateUsernameIsRejected() {
         String username = uniqueUsername();
-        UserAccount account = authService.register(username, PASSWORD);
+        LoginResult account = register(username, PASSWORD);
         userId = account.user().getId();
 
         assertThrows(ConflictException.class,
-                () -> authService.register(username, "another password"));
+                () -> register(username, "another password"));
     }
 
     @Test
     void loginCreatesSessionAndNewLoginRevokesOldToken() {
         String username = uniqueUsername();
-        userId = authService.register(username, PASSWORD).user().getId();
+        userId = register(username, PASSWORD).user().getId();
 
         LoginResult first = authService.login(username, PASSWORD);
         assertEquals(userId, first.user().getId());
@@ -148,7 +154,7 @@ class AuthServiceIntegrationTest {
     @Test
     void wrongPasswordAndUnknownUserReturnTheSameMessage() {
         String username = uniqueUsername();
-        userId = authService.register(username, PASSWORD).user().getId();
+        userId = register(username, PASSWORD).user().getId();
 
         UnauthorizedException wrongPassword = assertThrows(UnauthorizedException.class,
                 () -> authService.login(username, "wrong password"));
@@ -161,7 +167,7 @@ class AuthServiceIntegrationTest {
     @Test
     void logoutRevokesTheCurrentSession() {
         String username = uniqueUsername();
-        userId = authService.register(username, PASSWORD).user().getId();
+        userId = register(username, PASSWORD).user().getId();
         LoginResult login = authService.login(username, PASSWORD);
 
         authService.logout(userId, login.sessionId());
@@ -174,7 +180,7 @@ class AuthServiceIntegrationTest {
     @Test
     void tamperedTokenIsRejectedByAuthentication() {
         String username = uniqueUsername();
-        userId = authService.register(username, PASSWORD).user().getId();
+        userId = register(username, PASSWORD).user().getId();
         String token = authService.login(username, PASSWORD).token();
 
         assertThrows(UnauthorizedException.class,
@@ -184,7 +190,7 @@ class AuthServiceIntegrationTest {
     @Test
     void deletedUserCannotLoginOrAuthenticate() {
         String username = uniqueUsername();
-        userId = authService.register(username, PASSWORD).user().getId();
+        userId = register(username, PASSWORD).user().getId();
         String token = authService.login(username, PASSWORD).token();
 
         database.withConnection(connection -> {
@@ -207,7 +213,7 @@ class AuthServiceIntegrationTest {
         String username = uniqueUsername();
 
         assertThrows(ValidationException.class,
-                () -> authService.register(username, "a".repeat(73)));
+                () -> register(username, "a".repeat(73)));
 
         assertFalse(userDao.existsByUsername(username));
     }
@@ -218,8 +224,8 @@ class AuthServiceIntegrationTest {
         String uppercase = username.toUpperCase(Locale.ROOT);
 
         try {
-            userId = authService.register(username, PASSWORD).user().getId();
-            UserAccount other = authService.register(uppercase, PASSWORD);
+            userId = register(username, PASSWORD).user().getId();
+            LoginResult other = register(uppercase, PASSWORD);
 
             assertNotEquals(userId, other.user().getId());
             assertEquals(uppercase, other.user().getUsername());
@@ -233,7 +239,7 @@ class AuthServiceIntegrationTest {
     @Test
     void concurrentLoginsLeaveExactlyOneActiveSession() throws Exception {
         String username = uniqueUsername();
-        userId = authService.register(username, PASSWORD).user().getId();
+        userId = register(username, PASSWORD).user().getId();
 
         int attempts = 2;
         ExecutorService executor = Executors.newFixedThreadPool(attempts);
@@ -294,6 +300,10 @@ class AuthServiceIntegrationTest {
             }
             return null;
         });
+    }
+
+    private LoginResult register(String username, String password) {
+        return authService.register(username, password, ENCRYPTION_KEY, SIGNING_KEY);
     }
 
     private static String uniqueUsername() {

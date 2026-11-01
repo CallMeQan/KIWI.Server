@@ -1,10 +1,12 @@
 package com.kiwi.server.ws;
 
+import com.kiwi.server.model.Message;
 import org.eclipse.jetty.websocket.api.Session;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -34,9 +36,58 @@ class WsSessionRegistryTest {
         }
     }
 
-    private static Session fakeSession(AtomicBoolean open, AtomicInteger closeCode,
-                                       CountDownLatch closed) {
+    @Test
+    void pushExcludesOnlyTheSubmittingSocket() {
+        AtomicInteger senderFrames = new AtomicInteger();
+        AtomicInteger siblingFrames = new AtomicInteger();
+        WsSessionRegistry registry = new WsSessionRegistry();
+        try {
+            UUID loginSession = UUID.randomUUID();
+            WsSession sender = new WsSession(countingSession(senderFrames), 1L,
+                    loginSession, "token", null);
+            WsSession sibling = new WsSession(countingSession(siblingFrames), 1L,
+                    loginSession, "token", null);
+            registry.register(sender);
+            registry.register(sibling);
+
+            Message message = new Message();
+            message.setMessageId(7L);
+            message.setConversationId(3L);
+            message.setCiphertext("opaque");
+            message.setIv("iv");
+            message.setMessageType("TEXT");
+            message.setClientMsgId("client-1");
+            message.setCreatedAt(Instant.now());
+
+            registry.messageCreated(3L, List.of(1L), 1L, sender.connectionId(), message);
+
+            assertEquals(0, senderFrames.get(),
+                    "the submitting socket must not receive its own push");
+            assertEquals(1, siblingFrames.get(),
+                    "a second socket on the same login session must receive the push");
+        } finally {
+            registry.closeAll();
+        }
+    }
+
+    private static Session countingSession(AtomicInteger frames) {
         return (Session) Proxy.newProxyInstance(
+                WsSessionRegistryTest.class.getClassLoader(),
+                new Class<?>[]{Session.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isOpen" -> true;
+                    case "sendText" -> {
+                        frames.incrementAndGet();
+                        yield null;
+                    }
+                    case "close", "demand" -> null;
+                    case "toString" -> "counting-session";
+                    default -> null;
+                });
+    }
+
+    private static Session fakeSession(AtomicBoolean open, AtomicInteger closeCode,
+                                       CountDownLatch closed) {        return (Session) Proxy.newProxyInstance(
                 WsSessionRegistryTest.class.getClassLoader(),
                 new Class<?>[]{Session.class},
                 (proxy, method, args) -> switch (method.getName()) {

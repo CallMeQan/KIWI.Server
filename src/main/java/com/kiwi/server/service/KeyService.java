@@ -6,8 +6,8 @@ public interface KeyService {
     /**
      * Replaces the caller's full public bundle. Values are stored verbatim.
      */
-    KeyBundle upload(long userId, String identityKey, String signedPreKey,
-                     String preKeySignature);
+    KeyBundle upload(long userId, String encryptionPublicKey,
+                     String identitySigningPublicKey);
 
     /**
      * Returns another user's public bundle.
