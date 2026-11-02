@@ -81,6 +81,39 @@ course project.
 curl.exe -i http://localhost:8080/api/health
 ```
 
+## Docker
+
+Build and run the server with PostgreSQL:
+
+```powershell
+Copy-Item .env.example .env
+# edit .env: set KIWI_DB_PASSWORD and KIWI_JWT_SECRET
+docker compose up --build
+curl.exe -i http://localhost:8080/api/health
+```
+
+Compose starts PostgreSQL 16 as `db` and the server as `server`. The
+entrypoint waits for the database, applies `db/migration`, then starts Jetty.
+Data persists in the `kiwi-db` and `kiwi-uploads` volumes. Compose always uses
+`jdbc:postgresql://db:5432/kiwi`; only the published host port is configurable
+through `KIWI_HOST_PORT` (default `8080`).
+
+Run the image alone:
+
+```powershell
+docker build -t kiwi-server .
+docker run --rm -p 8080:8080 `
+  -e KIWI_DB_URL=jdbc:postgresql://<host>:5432/mydb `
+  -e KIWI_DB_USER=postgres `
+  -e KIWI_DB_PASSWORD=<password> `
+  -e KIWI_JWT_SECRET=<at-least-32-bytes> `
+  -v kiwi-uploads:/app/uploads `
+  kiwi-server
+```
+
+Migrations run automatically on every start. The container runs as the
+non-root user `kiwi` and exposes `/api/health` as its Docker healthcheck.
+
 ## API
 
 Base path `/api`. Every response uses:

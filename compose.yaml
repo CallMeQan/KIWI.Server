@@ -1,0 +1,48 @@
+# KIWI server + PostgreSQL.
+#
+#   cp .env.example .env        # set KIWI_DB_PASSWORD and KIWI_JWT_SECRET
+#   docker compose up --build
+#   curl.exe -i http://localhost:8080/api/health
+#
+# Compose reads KIWI_DB_PASSWORD, KIWI_JWT_SECRET and KIWI_HOST_PORT from .env
+# (or the shell). The container always talks to the `db` service on 5432; a
+# KIWI_DB_URL pointing at localhost in .env is intentionally ignored here.
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: kiwi
+      POSTGRES_USER: kiwi
+      POSTGRES_PASSWORD: ${KIWI_DB_PASSWORD:?set KIWI_DB_PASSWORD in .env}
+    volumes:
+      - kiwi-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kiwi -d kiwi"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  server:
+    build: .
+    environment:
+      KIWI_PORT: 8080
+      KIWI_DB_URL: jdbc:postgresql://db:5432/kiwi
+      KIWI_DB_USER: kiwi
+      KIWI_DB_PASSWORD: ${KIWI_DB_PASSWORD:?set KIWI_DB_PASSWORD in .env}
+      KIWI_JWT_SECRET: ${KIWI_JWT_SECRET:?set KIWI_JWT_SECRET in .env}
+      KIWI_TOKEN_TTL_MIN: ${KIWI_TOKEN_TTL_MIN:-1440}
+      KIWI_UPLOAD_DIR: /app/uploads
+    ports:
+      - "${KIWI_HOST_PORT:-8080}:8080"
+    volumes:
+      - kiwi-uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  kiwi-db:
+  kiwi-uploads:
