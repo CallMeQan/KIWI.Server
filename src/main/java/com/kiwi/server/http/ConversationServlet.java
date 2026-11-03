@@ -3,15 +3,21 @@ package com.kiwi.server.http;
 import com.kiwi.server.dto.ApiResponse;
 import com.kiwi.server.dto.AddMemberRequest;
 import com.kiwi.server.dto.ConversationResponse;
+import com.kiwi.server.dto.CreateInviteRequest;
 import com.kiwi.server.dto.DeleteConversationResponse;
 import com.kiwi.server.dto.DirectConversationRequest;
 import com.kiwi.server.dto.GroupConversationRequest;
+import com.kiwi.server.dto.InviteResponse;
+import com.kiwi.server.dto.JoinConversationRequest;
 import com.kiwi.server.dto.KickMemberResponse;
 import com.kiwi.server.dto.LeaveConversationResponse;
+import com.kiwi.server.dto.RevokeInviteResponse;
 import com.kiwi.server.dto.UpdateMetaRequest;
 import com.kiwi.server.exception.MethodNotAllowedException;
 import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.exception.ValidationException;
+import com.kiwi.server.invite.GroupInviteService;
+import com.kiwi.server.invite.IssuedInvite;
 import com.kiwi.server.model.ConversationDetails;
 import com.kiwi.server.service.ConversationService;
 import com.kiwi.server.service.KickResult;
@@ -34,21 +40,29 @@ import org.slf4j.LoggerFactory;
  *   <li>{@code GET /api/conversations}</li>
  *   <li>{@code GET /api/conversations/{id}}</li>
  *   <li>{@code PUT /api/conversations/{id}/meta}</li>
+ *   <li>{@code POST/DELETE /api/conversations/{id}/invites}</li>
+ *   <li>{@code POST /api/conversations/join}</li>
  * </ul>
  */
 public final class ConversationServlet extends BaseServlet {
     private static final Logger logger = LoggerFactory.getLogger(ConversationServlet.class);
     private static final String DIRECT = "direct";
     private static final String GROUP = "group";
+    private static final String JOIN = "join";
+    private static final String INVITES = "invites";
     private static final String META = "meta";
     private static final String LEAVE = "leave";
     private static final String MEMBERS = "members";
 
     private final ConversationService conversationService;
+    private final GroupInviteService groupInviteService;
 
-    public ConversationServlet(ConversationService conversationService) {
+    public ConversationServlet(ConversationService conversationService,
+                               GroupInviteService groupInviteService) {
         this.conversationService = Objects.requireNonNull(conversationService,
                 "conversationService");
+        this.groupInviteService = Objects.requireNonNull(groupInviteService,
+                "groupInviteService");
     }
 
     @Override
@@ -66,6 +80,8 @@ public final class ConversationServlet extends BaseServlet {
                 createDirect(req, res);
             } else if (GROUP.equals(segments[0])) {
                 createGroup(req, res);
+            } else if (JOIN.equals(segments[0])) {
+                join(req, res);
             } else if ("DELETE".equalsIgnoreCase(req.getMethod())) {
                 deleteGroup(req, res, segments[0]);
             } else {
@@ -81,6 +97,10 @@ public final class ConversationServlet extends BaseServlet {
             }
             if (MEMBERS.equals(segments[1])) {
                 addMember(req, res, segments[0]);
+                return;
+            }
+            if (INVITES.equals(segments[1])) {
+                invite(req, res, segments[0]);
                 return;
             }
             if (LEAVE.equals(segments[1])) {
@@ -169,6 +189,40 @@ public final class ConversationServlet extends BaseServlet {
         logger.info("Group member added callerId={} conversationId={} userId={}",
                 callerId, conversationId, body.userId());
         writeJson(res, 200, ApiResponse.ok(ConversationViewMapper.toResponse(details)));
+    }
+
+    private void join(HttpServletRequest req, HttpServletResponse res) throws Exception {
+        requireMethod(req, "POST");
+        long callerId = requireUserId(req);
+        JoinConversationRequest body = readJson(req, JoinConversationRequest.class);
+        ConversationDetails details = groupInviteService.join(callerId, body.code());
+        logger.info("Joined group by invite callerId={} conversationId={}",
+                callerId, details.getConversation().getConversationId());
+        writeJson(res, 200, ApiResponse.ok(ConversationViewMapper.toResponse(details)));
+    }
+
+    private void invite(HttpServletRequest req, HttpServletResponse res, String rawId)
+            throws Exception {
+        long callerId = requireUserId(req);
+        long conversationId = parseConversationId(rawId);
+        if ("POST".equalsIgnoreCase(req.getMethod())) {
+            CreateInviteRequest body = req.getContentLengthLong() <= 0
+                    ? new CreateInviteRequest(null)
+                    : readJson(req, CreateInviteRequest.class);
+            IssuedInvite issued = groupInviteService.mint(callerId, conversationId,
+                    body.expiresInMinutes());
+            res.setHeader("Cache-Control", "no-store");
+            writeJson(res, 201, ApiResponse.ok(new InviteResponse(issued.inviteId(),
+                    conversationId, issued.code(), issued.expiresAt())));
+            return;
+        }
+        if ("DELETE".equalsIgnoreCase(req.getMethod())) {
+            groupInviteService.revoke(callerId, conversationId);
+            writeJson(res, 200, ApiResponse.ok(
+                    new RevokeInviteResponse(conversationId, true)));
+            return;
+        }
+        throw new MethodNotAllowedException("POST, DELETE");
     }
 
     private void leave(HttpServletRequest req, HttpServletResponse res, String rawId)

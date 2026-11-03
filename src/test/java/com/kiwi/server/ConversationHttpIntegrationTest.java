@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.sql.PreparedStatement;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -281,6 +282,89 @@ class ConversationHttpIntegrationTest {
         assertEquals(200, delivery.statusCode());
         assertEquals(3, data(delivery).getAsJsonArray("messages").size(),
                 "a since= history read must not skip undelivered messages");
+    }
+
+    @Test
+    void groupInviteRoutesMintJoinRotateRevokeAndRespectOwnership() throws Exception {
+        long groupId = data(post("/api/conversations/group", aliceToken,
+                JsonUtil.json("encryptedMeta", "invite-group")))
+                .get("conversationId").getAsLong();
+
+        HttpResponse<String> mint = post("/api/conversations/" + groupId + "/invites",
+                aliceToken, "{\"expiresInMinutes\":60}");
+        assertEquals(201, mint.statusCode());
+        assertEquals("no-store", mint.headers().firstValue("Cache-Control").orElse(""));
+        JsonObject minted = data(mint);
+        assertEquals(groupId, minted.get("conversationId").getAsLong());
+        String firstCode = minted.get("code").getAsString();
+        assertEquals(12, firstCode.length());
+        assertTrue(Instant.parse(minted.get("expiresAt").getAsString())
+                .isAfter(Instant.now().plusSeconds(3_500)));
+
+        HttpResponse<String> secondMint = post(
+                "/api/conversations/" + groupId + "/invites", aliceToken,
+                "{\"expiresInMinutes\":60}");
+        assertEquals(201, secondMint.statusCode());
+        String secondCode = data(secondMint).get("code").getAsString();
+
+        assertEquals(404, post("/api/conversations/join", charlieToken,
+                JsonUtil.json("code", firstCode)).statusCode());
+
+        HttpResponse<String> bobJoin = post("/api/conversations/join", bobToken,
+                JsonUtil.json("code", secondCode));
+        assertEquals(200, bobJoin.statusCode());
+        assertEquals(1L, data(bobJoin).get("epoch").getAsLong());
+        assertEquals(2, data(bobJoin).getAsJsonArray("memberIds").size());
+
+        HttpResponse<String> bobAgain = post("/api/conversations/join", bobToken,
+                JsonUtil.json("code", secondCode));
+        assertEquals(200, bobAgain.statusCode());
+        assertEquals(1L, data(bobAgain).get("epoch").getAsLong());
+
+        assertEquals(200, delete("/api/conversations/" + groupId + "/members/"
+                + bobId, aliceToken).statusCode());
+        assertEquals(404, post("/api/conversations/join", bobToken,
+                JsonUtil.json("code", secondCode)).statusCode());
+        assertEquals(404, post("/api/conversations/join", charlieToken,
+                JsonUtil.json("code", secondCode)).statusCode());
+
+        assertEquals(200, delete("/api/conversations/" + groupId + "/invites",
+                aliceToken).statusCode());
+
+        long ownedGroup = data(post("/api/conversations/group", aliceToken,
+                JsonUtil.json("encryptedMeta", "owner-only"))).get("conversationId")
+                .getAsLong();
+        assertEquals(200, post("/api/conversations/" + ownedGroup + "/members",
+                aliceToken, "{\"userId\":" + charlieId + "}").statusCode());
+        assertEquals(403, post("/api/conversations/" + ownedGroup + "/invites",
+                charlieToken, "{}").statusCode());
+
+        long directId = data(post("/api/conversations/direct", aliceToken,
+                "{\"peerId\":" + bobId + "}")).get("conversationId").getAsLong();
+        assertEquals(400, post("/api/conversations/" + directId + "/invites",
+                aliceToken, null).statusCode());
+    }
+
+    @Test
+    void groupInviteDefaultsAndValidation() throws Exception {
+        long groupId = data(post("/api/conversations/group", aliceToken,
+                JsonUtil.json("encryptedMeta", "defaults"))).get("conversationId")
+                .getAsLong();
+
+        HttpResponse<String> defaultMint = post(
+                "/api/conversations/" + groupId + "/invites", aliceToken, null);
+        assertEquals(201, defaultMint.statusCode());
+        assertTrue(Instant.parse(data(defaultMint).get("expiresAt").getAsString())
+                .isAfter(Instant.now().plusSeconds(23 * 3_600)));
+
+        assertEquals(400, post("/api/conversations/" + groupId + "/invites",
+                aliceToken, "{\"expiresInMinutes\":0}").statusCode());
+        assertEquals(400, post("/api/conversations/" + groupId + "/invites",
+                aliceToken, "{\"expiresInMinutes\":43201}").statusCode());
+        assertEquals(400, post("/api/conversations/join", bobToken,
+                JsonUtil.json("code", "abc")).statusCode());
+        assertEquals(404, post("/api/conversations/join", bobToken,
+                JsonUtil.json("code", "ZZZZZZZZZZZZ")).statusCode());
     }
 
     private Registration registerAndLogin(String username) throws Exception {

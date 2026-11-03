@@ -35,6 +35,8 @@ import com.kiwi.server.http.KeyBundleServlet;
 import com.kiwi.server.http.MessageServlet;
 import com.kiwi.server.http.NotFoundServlet;
 import com.kiwi.server.http.SyncServlet;
+import com.kiwi.server.invite.GroupInviteService;
+import com.kiwi.server.invite.GroupInviteServiceImpl;
 import com.kiwi.server.service.ConversationService;
 import com.kiwi.server.service.ConversationServiceImpl;
 import com.kiwi.server.service.FileService;
@@ -111,6 +113,8 @@ public final class Main {
         KeyService keyService = new KeyServiceImpl(keyBundleDao);
         ConversationService conversationService = new ConversationServiceImpl(
                 database, conversationDao, userDao, groupInviteCodeDao, wsSessionRegistry);
+        GroupInviteService groupInviteService = new GroupInviteServiceImpl(database,
+                conversationDao, groupInviteCodeDao, wsSessionRegistry);
         MessageService messageService = new MessageServiceImpl(database,
                 conversationDao, messageDao, wsSessionRegistry);
         FileService fileService = new FileServiceImpl(fileAttachmentDao,
@@ -136,7 +140,7 @@ public final class Main {
 
         // Conversations: direct/group create, list, get, owner metadata update.
         context.addServlet(new ServletHolder(new ConversationServlet(
-                conversationService)), "/api/conversations/*");
+                conversationService, groupInviteService)), "/api/conversations/*");
 
         // Messages: POST /api/messages, GET /api/messages/:conversationId
         context.addServlet(new ServletHolder(new MessageServlet(messageService)),
