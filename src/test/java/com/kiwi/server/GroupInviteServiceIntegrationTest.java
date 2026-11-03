@@ -22,6 +22,8 @@ import com.kiwi.server.model.GroupConversation;
 import com.kiwi.server.model.GroupInviteCode;
 import com.kiwi.server.model.User;
 import com.kiwi.server.service.ConversationEventPublisher;
+import com.kiwi.server.service.ConversationService;
+import com.kiwi.server.service.ConversationServiceImpl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,8 +53,10 @@ class GroupInviteServiceIntegrationTest {
 
     private Database database;
     private ConversationDao conversationDao;
+    private UserDao userDao;
     private GroupInviteCodeDao inviteDao;
     private GroupInviteService service;
+    private ConversationService conversationService;
     private RecordingConversationEventPublisher publisher;
     private long aliceId;
     private long bobId;
@@ -75,11 +79,13 @@ class GroupInviteServiceIntegrationTest {
                 Path.of("."), 1440);
         database = new Database(config);
         conversationDao = new ConversationDaoImpl(database);
-        UserDao userDao = new UserDaoImpl(database);
+        userDao = new UserDaoImpl(database);
         inviteDao = new GroupInviteCodeDaoImpl(database);
         publisher = new RecordingConversationEventPublisher();
         service = new GroupInviteServiceImpl(database, conversationDao, inviteDao,
                 publisher);
+        conversationService = new ConversationServiceImpl(database, conversationDao,
+                userDao, inviteDao, publisher);
 
         aliceId = userDao.insert(new User(uniqueUsername("alice"), "hash")).getId();
         bobId = userDao.insert(new User(uniqueUsername("bob"), "hash")).getId();
@@ -238,6 +244,29 @@ class GroupInviteServiceIntegrationTest {
                 conversationDao, racingDao, publisher);
 
         assertThrows(NotFoundException.class, () -> racing.join(bobId, issued.code()));
+    }
+
+    @Test
+    void kickRevokesTheActiveCode() {
+        long groupId = createGroup(aliceId);
+        IssuedInvite issued = service.mint(aliceId, groupId, null);
+        service.join(bobId, issued.code());
+
+        conversationService.kick(aliceId, groupId, bobId);
+
+        assertTrue(inviteDao.findActiveByHash(hash(issued.code())).isEmpty());
+        assertThrows(NotFoundException.class, () -> service.join(bobId, issued.code()));
+    }
+
+    @Test
+    void failedKickLeavesTheCodeActive() {
+        long groupId = createGroup(aliceId);
+        IssuedInvite issued = service.mint(aliceId, groupId, null);
+
+        assertThrows(NotFoundException.class,
+                () -> conversationService.kick(aliceId, groupId, charlieId));
+
+        assertTrue(inviteDao.findActiveByHash(hash(issued.code())).isPresent());
     }
 
     private long createGroup(long ownerId) {

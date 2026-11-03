@@ -4,6 +4,8 @@ import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
 import com.kiwi.server.dao.ConversationDaoImpl;
+import com.kiwi.server.dao.GroupInviteCodeDao;
+import com.kiwi.server.dao.GroupInviteCodeDaoImpl;
 import com.kiwi.server.dao.UserDao;
 import com.kiwi.server.dao.UserDaoImpl;
 import com.kiwi.server.exception.ForbiddenException;
@@ -67,8 +69,9 @@ class ConversationServiceIntegrationTest {
         database = new Database(config);
         conversationDao = new ConversationDaoImpl(database);
         userDao = new UserDaoImpl(database);
+        GroupInviteCodeDao inviteCodeDao = new GroupInviteCodeDaoImpl(database);
         conversationService = new ConversationServiceImpl(database, conversationDao,
-                userDao);
+                userDao, inviteCodeDao, new com.kiwi.server.service.NoopConversationEventPublisher());
 
         aliceId = userDao.insert(new User(uniqueUsername("alice"), "hash")).getId();
         bobId = userDao.insert(new User(uniqueUsername("bob"), "hash")).getId();

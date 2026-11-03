@@ -15,6 +15,8 @@ import com.kiwi.server.dao.DeliveryTokenDao;
 import com.kiwi.server.dao.DeliveryTokenDaoImpl;
 import com.kiwi.server.dao.FileAttachmentDao;
 import com.kiwi.server.dao.FileAttachmentDaoImpl;
+import com.kiwi.server.dao.GroupInviteCodeDao;
+import com.kiwi.server.dao.GroupInviteCodeDaoImpl;
 import com.kiwi.server.dao.KeyBundleDao;
 import com.kiwi.server.dao.KeyBundleDaoImpl;
 import com.kiwi.server.dao.MessageDao;
@@ -95,6 +97,7 @@ public final class Main {
         AuthSessionDao sessionDao = new AuthSessionDaoImpl(database);
         KeyBundleDao keyBundleDao = new KeyBundleDaoImpl(database);
         ConversationDao conversationDao = new ConversationDaoImpl(database);
+        GroupInviteCodeDao groupInviteCodeDao = new GroupInviteCodeDaoImpl(database);
         MessageDao messageDao = new MessageDaoImpl(database);
         FileAttachmentDao fileAttachmentDao = new FileAttachmentDaoImpl(database);
         DeliveryTokenDao deliveryTokenDao = new DeliveryTokenDaoImpl(database);
@@ -107,7 +110,7 @@ public final class Main {
         authServiceImpl.setSessionListener(wsSessionRegistry);
         KeyService keyService = new KeyServiceImpl(keyBundleDao);
         ConversationService conversationService = new ConversationServiceImpl(
-                database, conversationDao, userDao, wsSessionRegistry);
+                database, conversationDao, userDao, groupInviteCodeDao, wsSessionRegistry);
         MessageService messageService = new MessageServiceImpl(database,
                 conversationDao, messageDao, wsSessionRegistry);
         FileService fileService = new FileServiceImpl(fileAttachmentDao,

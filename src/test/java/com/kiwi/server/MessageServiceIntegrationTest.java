@@ -4,6 +4,8 @@ import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
 import com.kiwi.server.dao.ConversationDaoImpl;
+import com.kiwi.server.dao.GroupInviteCodeDao;
+import com.kiwi.server.dao.GroupInviteCodeDaoImpl;
 import com.kiwi.server.dao.MessageDao;
 import com.kiwi.server.dao.MessageDaoImpl;
 import com.kiwi.server.dao.UserDao;
@@ -76,8 +78,9 @@ class MessageServiceIntegrationTest {
         conversationDao = new ConversationDaoImpl(database);
         messageDao = new MessageDaoImpl(database);
         userDao = new UserDaoImpl(database);
+        GroupInviteCodeDao inviteCodeDao = new GroupInviteCodeDaoImpl(database);
         conversationService = new ConversationServiceImpl(database, conversationDao,
-                userDao, new NoopConversationEventPublisher());
+                userDao, inviteCodeDao, new NoopConversationEventPublisher());
         publisher = new RecordingMessagePublisher();
         messageService = new MessageServiceImpl(database, conversationDao, messageDao,
                 publisher);

@@ -4,6 +4,8 @@ import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
 import com.kiwi.server.dao.ConversationDaoImpl;
+import com.kiwi.server.dao.GroupInviteCodeDao;
+import com.kiwi.server.dao.GroupInviteCodeDaoImpl;
 import com.kiwi.server.dao.MessageDao;
 import com.kiwi.server.dao.MessageDaoImpl;
 import com.kiwi.server.dao.UserDao;
@@ -64,7 +66,9 @@ class SyncIntegrationTest {
         conversationDao = new ConversationDaoImpl(database);
         MessageDao messageDao = new MessageDaoImpl(database);
         userDao = new UserDaoImpl(database);
-        conversationService = new ConversationServiceImpl(database, conversationDao, userDao);
+        conversationService = new ConversationServiceImpl(database, conversationDao,
+                userDao, new GroupInviteCodeDaoImpl(database),
+                new com.kiwi.server.service.NoopConversationEventPublisher());
         messageService = new MessageServiceImpl(database, conversationDao, messageDao);
 
         aliceId = userDao.insert(new User(uniqueUsername("alice"), "hash")).getId();

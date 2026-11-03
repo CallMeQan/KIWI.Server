@@ -2,6 +2,7 @@ package com.kiwi.server.service;
 
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
+import com.kiwi.server.dao.GroupInviteCodeDao;
 import com.kiwi.server.dao.UserDao;
 import com.kiwi.server.exception.ConflictException;
 import com.kiwi.server.exception.ForbiddenException;
@@ -27,19 +28,16 @@ public final class ConversationServiceImpl implements ConversationService {
     private final Database database;
     private final ConversationDao conversationDao;
     private final UserDao userDao;
+    private final GroupInviteCodeDao inviteCodeDao;
     private final ConversationEventPublisher eventPublisher;
 
     public ConversationServiceImpl(Database database, ConversationDao conversationDao,
-                                   UserDao userDao) {
-        this(database, conversationDao, userDao, new NoopConversationEventPublisher());
-    }
-
-    public ConversationServiceImpl(Database database, ConversationDao conversationDao,
-                                   UserDao userDao,
+                                   UserDao userDao, GroupInviteCodeDao inviteCodeDao,
                                    ConversationEventPublisher eventPublisher) {
         this.database = Objects.requireNonNull(database, "database");
         this.conversationDao = Objects.requireNonNull(conversationDao, "conversationDao");
         this.userDao = Objects.requireNonNull(userDao, "userDao");
+        this.inviteCodeDao = Objects.requireNonNull(inviteCodeDao, "inviteCodeDao");
         this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher");
     }
 
@@ -268,6 +266,7 @@ public final class ConversationServiceImpl implements ConversationService {
             if (target.isOwner()) {
                 throw new ValidationException("The owner cannot be kicked");
             }
+            inviteCodeDao.revokeActiveByConversation(conversationId);
             if (!conversationDao.removeMember(conversationId, targetUserId)) {
                 throw new NotFoundException("Member not found");
             }
