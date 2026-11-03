@@ -4,6 +4,7 @@ import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
 import com.kiwi.server.dao.GroupInviteCodeDao;
+import com.kiwi.server.exception.ConflictException;
 import com.kiwi.server.exception.ForbiddenException;
 import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.exception.ValidationException;
@@ -75,6 +76,63 @@ public final class GroupInviteServiceImpl implements GroupInviteService {
         });
 
         logger.info("Revoked group invite conversationId={}", conversationId);
+    }
+
+    @Override
+    public ConversationDetails join(long callerId, String rawCode) {
+        String normalized;
+        try {
+            normalized = InviteCodeGenerator.normalize(rawCode);
+        } catch (IllegalArgumentException e) {
+            throw new ValidationException("Invite code is invalid");
+        }
+        if (!InviteCodeGenerator.hasValidShape(normalized)) {
+            throw new ValidationException("Invite code is invalid");
+        }
+        String codeHash = InviteCodeGenerator.hash(normalized);
+
+        JoinOutcome outcome = database.inTransaction(connection -> {
+            GroupInviteCode invite = inviteCodeDao.findByHash(codeHash)
+                    .orElseThrow(() -> new NotFoundException("Invite not found"));
+            Conversation conversation = requireLockedConversation(
+                    invite.getConversationId());
+            requireGroup(conversation);
+
+            ConversationMember existing = conversationDao.findMember(
+                    invite.getConversationId(), callerId).orElse(null);
+            if (existing != null) {
+                return new JoinOutcome(details(conversation,
+                        conversationDao.findMemberIds(invite.getConversationId()),
+                        existing.getRole()), false);
+            }
+
+            inviteCodeDao.findActiveByHash(codeHash)
+                    .orElseThrow(() -> new NotFoundException("Invite not found"));
+
+            long joinPoint = conversation.getLastMsgId();
+            if (!conversationDao.addMember(invite.getConversationId(), callerId,
+                    ConversationMember.ROLE_MEMBER, joinPoint)) {
+                throw new ConflictException("Already a member");
+            }
+            long epoch = conversationDao.bumpEpoch(invite.getConversationId());
+            conversation.setEpoch(epoch);
+            return new JoinOutcome(details(conversation,
+                    conversationDao.findMemberIds(invite.getConversationId()),
+                    ConversationMember.ROLE_MEMBER), true);
+        });
+
+        if (outcome.joined()) {
+            eventPublisher.conversationChanged(
+                    outcome.details().getConversation().getConversationId(),
+                    outcome.details().getMemberIds(), "MEMBER_JOINED",
+                    outcome.details().getConversation().getEpoch(), callerId);
+            logger.info("Joined group by invite conversationId={} userId={}",
+                    outcome.details().getConversation().getConversationId(), callerId);
+        }
+        return outcome.details();
+    }
+
+    private record JoinOutcome(ConversationDetails details, boolean joined) {
     }
 
     private Conversation requireLockedConversation(long conversationId) {

@@ -9,6 +9,7 @@ import com.kiwi.server.dao.GroupInviteCodeDaoImpl;
 import com.kiwi.server.dao.UserDao;
 import com.kiwi.server.dao.UserDaoImpl;
 import com.kiwi.server.exception.ForbiddenException;
+import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.exception.ValidationException;
 import com.kiwi.server.invite.GroupInviteService;
 import com.kiwi.server.invite.GroupInviteServiceImpl;
@@ -18,6 +19,7 @@ import com.kiwi.server.model.ConversationDetails;
 import com.kiwi.server.model.ConversationMember;
 import com.kiwi.server.model.DirectConversation;
 import com.kiwi.server.model.GroupConversation;
+import com.kiwi.server.model.GroupInviteCode;
 import com.kiwi.server.model.User;
 import com.kiwi.server.service.ConversationEventPublisher;
 import org.junit.jupiter.api.AfterEach;
@@ -30,7 +32,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -141,6 +149,97 @@ class GroupInviteServiceIntegrationTest {
         assertNotNull(service.mint(aliceId, groupId, null));
     }
 
+    @Test
+    void joinSetsFloorBumpsEpochAndNotifiesEveryMember() {
+        long groupId = createGroup(aliceId);
+        conversationDao.advanceLastMsgId(groupId, 42L);
+        IssuedInvite issued = service.mint(aliceId, groupId, null);
+
+        ConversationDetails details = service.join(bobId, issued.code());
+
+        assertEquals(1L, details.getConversation().getEpoch());
+        assertTrue(details.getMemberIds().containsAll(List.of(aliceId, bobId)));
+        assertEquals(42L, conversationDao.findMember(groupId, bobId)
+                .orElseThrow().getHistoryFloorMsgId());
+        assertEquals("MEMBER_JOINED", publisher.lastReason());
+        assertEquals(1L, publisher.lastEpoch());
+        assertEquals(bobId, publisher.lastAffectedUserId());
+    }
+
+    @Test
+    void oneCodeServesUnlimitedJoinsAndIsIdempotentForMembers() {
+        long groupId = createGroup(aliceId);
+        IssuedInvite issued = service.mint(aliceId, groupId, null);
+
+        assertEquals(1L, service.join(bobId, issued.code())
+                .getConversation().getEpoch());
+        assertEquals(2L, service.join(charlieId, issued.code())
+                .getConversation().getEpoch());
+
+        int events = publisher.events.size();
+        ConversationDetails again = service.join(bobId, issued.code());
+        assertEquals(2L, again.getConversation().getEpoch());
+        assertEquals(events, publisher.events.size());
+
+        service.revoke(aliceId, groupId);
+        assertEquals(2L, service.join(bobId, issued.code())
+                .getConversation().getEpoch(), "existing member D8 exception");
+    }
+
+    @Test
+    void joinRejectsExpiredRevokedUnknownAndMalformedCodes() {
+        long groupId = createGroup(aliceId);
+
+        IssuedInvite expired = service.mint(aliceId, groupId, 1L);
+        expireCode(expired.inviteId());
+        assertThrows(NotFoundException.class, () -> service.join(bobId, expired.code()));
+
+        IssuedInvite revoked = service.mint(aliceId, groupId, null);
+        service.revoke(aliceId, groupId);
+        assertThrows(NotFoundException.class, () -> service.join(bobId, revoked.code()));
+
+        assertThrows(NotFoundException.class,
+                () -> service.join(bobId, "ZZZZZZZZZZZZ"));
+        assertThrows(ValidationException.class, () -> service.join(bobId, "abc"));
+    }
+
+    @Test
+    void concurrentJoinsAddTwoMembers() throws Exception {
+        long groupId = createGroup(aliceId);
+        IssuedInvite issued = service.mint(aliceId, groupId, null);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch start = new CountDownLatch(1);
+            Future<ConversationDetails> bob = pool.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return service.join(bobId, issued.code());
+            });
+            Future<ConversationDetails> charlie = pool.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return service.join(charlieId, issued.code());
+            });
+            start.countDown();
+            bob.get(10, TimeUnit.SECONDS);
+            charlie.get(10, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(2L, conversationDao.findById(groupId).orElseThrow().getEpoch());
+        assertTrue(conversationDao.findMemberIds(groupId)
+                .containsAll(List.of(aliceId, bobId, charlieId)));
+    }
+
+    @Test
+    void joinRechecksActiveStateAfterTheConversationLock() {
+        long groupId = createGroup(aliceId);
+        IssuedInvite issued = service.mint(aliceId, groupId, null);
+        GroupInviteCodeDao racingDao = new RevokeOnFindDao(inviteDao);
+        GroupInviteService racing = new GroupInviteServiceImpl(database,
+                conversationDao, racingDao, publisher);
+
+        assertThrows(NotFoundException.class, () -> racing.join(bobId, issued.code()));
+    }
+
     private long createGroup(long ownerId) {
         GroupConversation conversation = conversationDao.insertGroup("group-meta");
         conversationDao.addMember(conversation.getConversationId(), ownerId,
@@ -181,6 +280,38 @@ class GroupInviteServiceIntegrationTest {
     private static String uniqueUsername(String prefix) {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         return prefix + "_" + suffix;
+    }
+
+    private static final class RevokeOnFindDao implements GroupInviteCodeDao {
+        private final GroupInviteCodeDao delegate;
+
+        private RevokeOnFindDao(GroupInviteCodeDao delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public GroupInviteCode insert(long conversationId, String codeHash,
+                                      long createdBy, Instant expiresAt) {
+            return delegate.insert(conversationId, codeHash, createdBy, expiresAt);
+        }
+
+        @Override
+        public Optional<GroupInviteCode> findByHash(String codeHash) {
+            Optional<GroupInviteCode> found = delegate.findByHash(codeHash);
+            found.ifPresent(invite ->
+                    delegate.revokeActiveByConversation(invite.getConversationId()));
+            return found;
+        }
+
+        @Override
+        public Optional<GroupInviteCode> findActiveByHash(String codeHash) {
+            return delegate.findActiveByHash(codeHash);
+        }
+
+        @Override
+        public boolean revokeActiveByConversation(long conversationId) {
+            return delegate.revokeActiveByConversation(conversationId);
+        }
     }
 
     private static final class RecordingConversationEventPublisher
