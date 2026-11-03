@@ -147,6 +147,7 @@ Reasons:
 - `CREATED` for a new direct or group conversation.
 - `META` after metadata replacement; `affectedUserId` absent.
 - `MEMBER_ADDED`; `affectedUserId` is the added user.
+- `MEMBER_JOINED`; `affectedUserId` is the user who redeemed an invite code.
 - `MEMBER_LEFT`; `affectedUserId` is the leaving user.
 - `MEMBER_KICKED`; `affectedUserId` is the removed user.
 

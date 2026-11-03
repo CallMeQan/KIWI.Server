@@ -68,7 +68,7 @@ The JSON body limit is 1 MiB. A larger body returns `413`.
 | Status | Meaning |
 |---|---|
 | `200` | Success |
-| `201` | Created (register, group, message, upload, token) |
+| `201` | Created (register, group, invite, message, upload, token) |
 | `400` | Malformed JSON, validation failure, wrong request shape |
 | `401` | Missing, invalid, expired, or revoked credentials |
 | `403` | Authenticated but not allowed |

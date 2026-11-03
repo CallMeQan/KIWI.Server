@@ -6,8 +6,9 @@ implementations and schema changes live in `db/migration`.
 ## Schema after all migrations
 
 `V2__expected_flow.sql` is the current shape for keys, messages, members, and
-epochs. `V1` remains the baseline; its comments describe an older sealed-sender
-design and are superseded by `V2`.
+epochs. `V4__restore_group_invites.sql` restores invite codes. `V1` remains the
+baseline; its comments describe an older sealed-sender design and are superseded
+by `V2`.
 
 ### `users`
 
@@ -65,6 +66,21 @@ Membership and per-member history boundary.
 
 The retired `last_delivered_msg_id` column no longer exists; clients own the
 sync cursor.
+
+### `group_invite_codes`
+
+Hashed owner-issued group invite codes.
+
+- `invite_id` identity primary key.
+- `conversation_id` cascading FK to the group.
+- `code_hash` unique lowercase SHA-256 hex; the raw code is never stored.
+- `created_by` owner who minted it.
+- `created_at`, `expires_at`, `revoked_at`.
+- Expiry must be after creation; revocation cannot predate creation.
+
+A partial unique index on `(conversation_id) WHERE revoked_at IS NULL` enforces
+one active row per group. A row is usable only while `revoked_at IS NULL` and
+`expires_at > now()`. Mint revokes the previous row before inserting.
 
 ### `messages`
 
@@ -155,7 +171,8 @@ java -cp <classpath> com.kiwi.server.config.SchemaMigrator [--baseline] [--dir P
 |---|---|
 | `V1__initial_schema.sql` | Baseline schema. Historical comments describe the earlier sealed-sender design. |
 | `V2__expected_flow.sql` | Destructive dev reset. Adds conversation epochs, two-key bundles, attributed and recipient-routed messages, and drops the old delivery cursor. |
-| `V3__remove_group_invites.sql` | Drops `group_invite_codes`; membership is owner-add only. |
+| `V3__remove_group_invites.sql` | Drops the old `group_invite_codes` table. |
+| `V4__restore_group_invites.sql` | Recreates `group_invite_codes` for owner-issued, epoch-aware invite joins. |
 
 **`V2` truncates `users` with `CASCADE`.** All user-owned data is erased:
 accounts, profiles, conversations, members, sessions, messages, and key bundles.
@@ -168,6 +185,9 @@ Existing users must register again. This is intentional for the course project.
 - Direct creation locks both users, then relies on the unique pair index.
 - Adding a member checks the insert result before bumping the epoch, so a
   concurrent double-add bumps once and the loser receives `409`.
+- Mint, revoke, join, and kick lock the conversation row before touching invite
+  or membership state. Join re-checks the code after the lock so a concurrent
+  revoke cannot be missed.
 - Delivery-token consumption uses a single conditional update, not
   select-then-update.
 

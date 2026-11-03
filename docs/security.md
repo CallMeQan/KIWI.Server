@@ -16,9 +16,10 @@ and routes messages. Private keys and plaintext never reach the server.
 4. Every send, fetch, sync, and socket message checks membership.
 5. `SENDER_KEY` is stored with `recipient_id` and delivered only to that user.
 6. Owner-only group operations are enforced server-side.
-7. Logs never contain passwords, raw JWTs, ciphertext, IVs, keys, or raw
-   delivery tokens.
-8. `SecurityInvariantTest` scans `service`, `http`, `dao`, `delivery`, `view`,
+7. Logs never contain passwords, raw JWTs, ciphertext, IVs, keys, raw delivery
+   tokens, or raw invite codes.
+8. Invite codes are bearer secrets stored only as SHA-256 hashes.
+9. `SecurityInvariantTest` scans `service`, `http`, `dao`, `delivery`, `view`,
    and `ws` for forbidden content-crypto imports.
 
 ## Allowed cryptography
@@ -28,6 +29,8 @@ and routes messages. Private keys and plaintext never reach the server.
 | Password hashing | BCrypt, cost 12, 72-byte cap |
 | Access token | HS256 JWT via jjwt |
 | Delivery token hashing | SHA-256, lowercase hex |
+| Invite code hashing | SHA-256, lowercase hex |
+| Random invite code | `SecureRandom`, 12 Crockford Base32 characters |
 | Random upload token | `SecureRandom`, 32 bytes, base64url |
 
 The JWT implementation lives in `auth`; token hashing lives in `delivery`.
@@ -56,6 +59,8 @@ Those packages are outside the content-crypto scan by design.
 | Sync | Membership-filtered |
 | Update metadata | Group owner |
 | Add member | Group owner |
+| Mint/revoke invite | Group owner |
+| Join by invite | Authenticated user with an active code |
 | Kick member | Group owner; target cannot be an owner |
 | Delete group | Group owner |
 | Leave | Member; owner only when last member |
@@ -94,8 +99,8 @@ messages.
 
 ## Logging
 
-- Passwords, password hashes, raw JWTs, ciphertext, IVs, public keys, and raw
-  delivery tokens are never logged.
+- Passwords, password hashes, raw JWTs, ciphertext, IVs, public keys, raw
+  delivery tokens, and raw invite codes are never logged.
 - User IDs, conversation IDs, message IDs, sizes, statuses, and error classes are
   logged for operations.
 - Unexpected failures log a stack trace on the server; clients receive a generic
@@ -112,7 +117,8 @@ messages.
 
 ## Known gaps and non-goals
 
-- No rate limiting or abuse throttling.
+- No rate limiting or abuse throttling. Invite-code join attempts are not
+  throttled; a valid code is unlimited-use by design.
 - No CORS configuration.
 - No TLS termination; deploy behind a reverse proxy for `https` and `wss`.
 - No automatic cleanup scheduler for expired sessions, tokens, or orphan files.

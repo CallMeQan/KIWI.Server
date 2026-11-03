@@ -20,6 +20,9 @@ Every server feature, its entry point, and the document that covers it.
 | Read one conversation | `GET /api/conversations/{id}` | [Conversations](../api/conversations.md) |
 | Replace group metadata | `PUT /api/conversations/{id}/meta` | [Conversations](../api/conversations.md) |
 | Add group member | `POST /api/conversations/{id}/members` | [Conversations](../api/conversations.md) |
+| Mint group invite | `POST /api/conversations/{id}/invites` | [Conversations](../api/conversations.md) |
+| Revoke group invite | `DELETE /api/conversations/{id}/invites` | [Conversations](../api/conversations.md) |
+| Join group by invite | `POST /api/conversations/join` | [Conversations](../api/conversations.md) |
 | Leave group | `POST /api/conversations/{id}/leave` | [Conversations](../api/conversations.md) |
 | Kick member | `DELETE /api/conversations/{id}/members/{userId}` | [Conversations](../api/conversations.md) |
 | Delete group | `DELETE /api/conversations/{id}` | [Conversations](../api/conversations.md) |
@@ -44,7 +47,8 @@ Every server feature, its entry point, and the document that covers it.
 | Targeted push and sync | `SENDER_KEY` visible only to its recipient | [WebSocket](../websocket.md), [Sync](../api/sync.md) |
 | Idempotent send | Composite `clientMsgId` dedup returns original, no repush | [Messages](../api/messages.md) |
 | History floor | New group members cannot read pre-join messages | [Conversations](../api/conversations.md) |
-| Owner-only group operations | Add, kick, metadata, delete, non-final leave gate | [Conversations](../api/conversations.md) |
+| Invite membership | One active owner-issued hash code per group, unlimited-use while active, join bumps the epoch; kick revokes | [Conversations](../api/conversations.md) |
+| Owner-only group operations | Add, invite mint/revoke, kick, metadata, delete, non-final leave gate | [Conversations](../api/conversations.md) |
 | Final owner leave deletes group | Hard delete with cascade and `CONVERSATION_DELETED` | [Conversations](../api/conversations.md) |
 | Direct conversation idempotency | Race-safe unique pair; reopening returns the same conversation | [Conversations](../api/conversations.md) |
 | Client-owned sync cursor | Server never advances `since` | [Sync](../api/sync.md) |
@@ -52,7 +56,7 @@ Every server feature, its entry point, and the document that covers it.
 | Opaque file storage | Blob on disk, metadata in PostgreSQL, no uploader attribution | [Files](../api/files.md) |
 | Single-use upload tokens | 32 random bytes, SHA-256 hash stored, 10-minute TTL | [Files](../api/files.md) |
 | WebSocket authentication | `?token=<jwt>` at upgrade, rechecked per message | [WebSocket](../websocket.md) |
-| WebSocket events | `MESSAGE`, `ACK`, `ERROR`, `CONVERSATION_CHANGED`, `CONVERSATION_REMOVED`, `CONVERSATION_DELETED` | [WebSocket](../websocket.md) |
+| WebSocket events | `MESSAGE`, `ACK`, `ERROR`, `CONVERSATION_CHANGED` (`MEMBER_JOINED` included), `CONVERSATION_REMOVED`, `CONVERSATION_DELETED` | [WebSocket](../websocket.md) |
 | Migration runner | Versioned, checksummed, forward-only SQL | [Database](../database.md) |
 | Docker startup | Wait for DB, migrate, then exec server | [Deployment](../deployment.md) |
 | Healthcheck | Container probes `/api/health` | [Deployment](../deployment.md) |

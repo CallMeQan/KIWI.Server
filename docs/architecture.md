@@ -12,7 +12,8 @@ bytes, and routes them to the right users.
 - Correct routing for direct and group conversations.
 - Server-derived sender identity; content stays sealed.
 - Recipient-only delivery for `SENDER_KEY` packages.
-- Owner-controlled group membership with an epoch that drives client re-keying.
+- Owner-controlled group membership (direct add or invite code) with an epoch
+  that drives client re-keying.
 - A durable per-conversation history and a global sync stream with a
   client-owned cursor.
 - Plain JDBC and explicit SQL, with no ORM.

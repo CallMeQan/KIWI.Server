@@ -126,6 +126,80 @@ Rules:
 - A `CONVERSATION_CHANGED` event with reason `MEMBER_ADDED`, the new epoch, and
   `affectedUserId` is sent to every member including the new one.
 
+## Mint invite code
+
+`POST /api/conversations/{id}/invites`
+
+Request (optional):
+
+```json
+{"expiresInMinutes": 1440}
+```
+
+Response `201`:
+
+```json
+{
+  "inviteId": 3,
+  "conversationId": 12,
+  "code": "7Q4M2X9TAB3C",
+  "expiresAt": "2026-11-03T12:00:00Z"
+}
+```
+
+Rules:
+
+- Group only; direct conversations return `400`.
+- Owner only. Non-members and non-owners get `403`.
+- Empty body or omitted `expiresInMinutes` means `1440` (24 hours).
+- Allowed lifetime is `1..43200` minutes; anything else returns `400`.
+- Minting revokes the previous active code in the same transaction.
+- Only the SHA-256 hash is stored. The raw code is returned once with
+  `Cache-Control: no-store`.
+- Mint publishes no WebSocket event.
+
+## Revoke invite code
+
+`DELETE /api/conversations/{id}/invites`
+
+Response `200`:
+
+```json
+{"conversationId": 12, "revoked": true}
+```
+
+Rules:
+
+- Group only and owner only, with the same status codes as mint.
+- Revokes the active code. Idempotent when no code is active.
+- Publishes no WebSocket event.
+
+## Join by invite code
+
+`POST /api/conversations/join`
+
+Request:
+
+```json
+{"code": "7Q4M2X9TAB3C"}
+```
+
+Response `200`: the conversation object with the caller in `memberIds` and
+`myRole: "MEMBER"`.
+
+Rules:
+
+- Authenticated users only.
+- Codes are normalized by uppercasing and removing hyphens/whitespace. A blank
+  or malformed code returns `400`.
+- Unknown, expired, and revoked codes return `404` for non-members.
+- An existing member redeeming a known code gets the conversation without an
+  epoch bump or event.
+- A successful join sets `historyFloorMsgId` to the current `lastMsgId`, bumps
+  the epoch once, and publishes `CONVERSATION_CHANGED` with reason
+  `MEMBER_JOINED`, the new epoch, and `affectedUserId`.
+- Codes are unlimited-use while active.
+
 ## Leave group
 
 `POST /api/conversations/{id}/leave`
@@ -172,6 +246,7 @@ Rules:
 - Owner cannot kick themselves or another owner; both return `400`.
 - Target must be a current member; otherwise `404`.
 - Removal and epoch bump happen in one transaction.
+- Kicking also revokes the group's active invite code in that transaction.
 - Publishes `CONVERSATION_CHANGED` with `MEMBER_KICKED` to remaining members and
   `CONVERSATION_REMOVED` with reason `KICKED` to the removed user.
 
@@ -196,10 +271,10 @@ Rules:
 
 | Status | Condition |
 |---|---|
-| `400` | Invalid ID, missing or oversized metadata, group-only operation on a direct conversation, owner self-kick or owner-as-target |
+| `400` | Invalid ID, missing or oversized metadata, invalid invite code or lifetime, group-only operation on a direct conversation, owner self-kick or owner-as-target |
 | `401` | Missing or invalid bearer token |
 | `403` | Not a member, not an owner, or non-final owner leave |
-| `404` | Missing conversation, member, or target user |
+| `404` | Missing conversation, member, target user, or active invite code |
 | `409` | Target is already a member |
 | `405` | Wrong method |
 

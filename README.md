@@ -65,7 +65,9 @@ The schema is versioned under `db/migration`:
 - `V1__initial_schema.sql` — baseline
 - `V2__expected_flow.sql` — destructive dev reset; attributed messages,
   `conversation.epoch`, two-key bundles, recipient-routed packages
-- `V3__remove_group_invites.sql` — removes invite-code membership
+- `V3__remove_group_invites.sql` — removes the old invite-code membership
+- `V4__restore_group_invites.sql` — restores owner-issued invite codes with
+  epoch-aware joins
 
 `V2` truncates all user-owned data because old bundles and message identities
 are invalid. Existing users must register again. This is intentional for the
@@ -141,6 +143,9 @@ Protected routes require `Authorization: Bearer <jwt>`. File upload uses
 | GET | `/api/conversations/{id}` | One conversation |
 | PUT | `/api/conversations/{id}/meta` | Owner replaces encrypted metadata |
 | POST | `/api/conversations/{id}/members` | Owner adds a member |
+| POST | `/api/conversations/{id}/invites` | Owner mints one invite code |
+| DELETE | `/api/conversations/{id}/invites` | Owner revokes the active code |
+| POST | `/api/conversations/join` | Join a group with an invite code |
 | POST | `/api/conversations/{id}/leave` | Member leaves; last owner deletes |
 | DELETE | `/api/conversations/{id}/members/{userId}` | Owner kicks |
 | DELETE | `/api/conversations/{id}` | Owner deletes group |
@@ -157,6 +162,11 @@ requires a `recipientId` and is delivered only to that member.
 
 Page sizes default to 100; maximum is 1000. The server never advances a sync
 cursor; the client owns `since`.
+
+Invite codes are owner-only, hashed at rest, unlimited-use while active, and
+default to 24 hours. A group has at most one active code; minting a new one
+revokes the old one. Kick revokes the active code. Invite codes are returned in
+full only by the mint response.
 
 Status codes: `400` malformed, `401` unauthenticated, `403` forbidden, `404`
 not found, `405` wrong method, `409` conflict, `413` too large, `500` internal.
@@ -186,8 +196,10 @@ ws://<host>:<port>/ws?token=<jwt>
 4. Every send, fetch, sync, and socket message checks membership.
 5. `SENDER_KEY` is routed only to `recipient_id`.
 6. Owner-only group operations are enforced server-side.
-7. Logs never contain passwords, JWTs, ciphertext, IVs, or keys.
-8. `SecurityInvariantTest` enforces the no-content-crypto rule.
+7. Logs never contain passwords, JWTs, ciphertext, IVs, keys, or raw invite
+   codes.
+8. Invite codes are stored only as SHA-256 hashes.
+9. `SecurityInvariantTest` enforces the no-content-crypto rule.
 
 ## Tests
 

@@ -79,6 +79,7 @@ Key tables:
 - `key_bundles` — `encryption_public_key`, `identity_signing_public_key`.
 - `conversations` — `type`, `encrypted_meta`, `last_msg_id`, `epoch`.
 - `conversation_members` — role, history floor; no server cursor.
+- `group_invite_codes` — SHA-256 code hash, owner, expiry, revocation.
 - `messages` — `message_id`, conversation, server-derived sender,
   optional recipient, optional epoch, ciphertext, iv, type, client msg id.
 - `file_attachments`, `delivery_tokens`.
@@ -88,7 +89,8 @@ Schema history:
 - `V1__initial_schema.sql` — baseline.
 - `V2__expected_flow.sql` — destructive dev reset; brings the schema to this
   document (attributed messages, epoch, two-key bundles, recipient routing).
-- `V3__remove_group_invites.sql` — drops invite-code membership.
+- `V3__remove_group_invites.sql` — drops the old invite-code membership.
+- `V4__restore_group_invites.sql` — restores owner-issued invite codes.
 
 `V2` intentionally clears user-owned data. Users register again.
 
@@ -113,6 +115,9 @@ All routes are under `/api`; responses use
 | GET | `/api/conversations/{id}` |
 | PUT | `/api/conversations/{id}/meta` |
 | POST | `/api/conversations/{id}/members` |
+| POST | `/api/conversations/{id}/invites` |
+| DELETE | `/api/conversations/{id}/invites` |
+| POST | `/api/conversations/join` |
 | POST | `/api/conversations/{id}/leave` |
 | DELETE | `/api/conversations/{id}/members/{userId}` |
 | DELETE | `/api/conversations/{id}` |
@@ -165,8 +170,10 @@ Server → client: `PONG`, `MESSAGE`, `ACK`, `ERROR`,
 4. Every send, fetch, sync, and socket message checks membership.
 5. `SENDER_KEY` is routed only to its recipient.
 6. Owner-only group operations are enforced server-side.
-7. Logs never contain passwords, JWTs, ciphertext, IVs, or keys.
-8. `SecurityInvariantTest` scans the source for forbidden crypto imports.
+7. Logs never contain passwords, JWTs, ciphertext, IVs, keys, or raw invite
+   codes.
+8. Invite codes are stored only as SHA-256 hashes.
+9. `SecurityInvariantTest` scans the source for forbidden crypto imports.
 
 ## 8. Operations
 
@@ -190,7 +197,9 @@ database-backed suite runs for real; without them, those tests skip.
 
 The suite proves: register→JWT with stored keys; bundle round-trip; direct
 idempotency/concurrency; add-member owner check + epoch bump + notification;
-concurrent add bumps once; epoch ≤ accepted / > rejected; sender-key routed
-only to its recipient over WS and sync; sync stream/history floor/cursor/limit
-1000; history reads never move a cursor; owner leave gate and final-leave
-deletion; ciphertext verbatim; no content-crypto imports.
+concurrent add bumps once; owner-only invite mint/revoke with one active code;
+invite join sets the floor and bumps the epoch once; expired/revoked codes
+reject non-members; kick revokes the active code; epoch ≤ accepted / > rejected;
+sender-key routed only to its recipient over WS and sync; sync stream/history
+floor/cursor/limit 1000; history reads never move a cursor; owner leave gate and
+final-leave deletion; ciphertext verbatim; no content-crypto imports.

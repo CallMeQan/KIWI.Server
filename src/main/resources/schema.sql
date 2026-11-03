@@ -4,6 +4,7 @@
 --     db/migration/V1__initial_schema.sql
 --     db/migration/V2__expected_flow.sql
 --     db/migration/V3__remove_group_invites.sql
+--     db/migration/V4__restore_group_invites.sql
 --
 -- Apply it with the migration tool:
 --     .\gradlew.bat migrate

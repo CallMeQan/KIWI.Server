@@ -183,6 +183,30 @@ Only the owner has permission to add new members. Suppose the group has Alice, C
    3. Dave – Bob
 17. Charlie and Dave learn about Bob from the server notification (epoch bump), not from Alice. So even if Alice is offline, Charlie and Dave can still exchange keys with Bob on their own.
 
+### Joining by Invite Code
+
+The owner can also let a user join with a short invite code. A group has at most
+one active code at a time.
+
+1. The owner requests an invite code and may choose a lifetime in minutes. The
+   default is 24 hours.
+2. The server authenticates the owner, checks that they own the group, revokes
+   any previous code, and returns a new raw code exactly once. Only the code's
+   SHA-256 hash is stored.
+3. The owner shares the code out-of-band.
+4. An authenticated user sends the code to the join endpoint.
+5. The server normalizes the code, finds its group, locks the conversation, and
+   re-checks that the code is still active.
+6. The server inserts the membership row with the current `last_msg_id` as the
+   history floor and bumps the epoch by 1.
+7. The server sends the same membership notification as owner-add. Existing
+   members and the new member then perform the Sender Key exchange described in
+   "Adding Member".
+8. The owner can revoke the code at any time. Kicking a member also revokes the
+   active code so the kicked user cannot immediately rejoin with it.
+9. The code has no usage limit while it is active. Revoked, expired, or unknown
+   codes return the same `404` to non-members.
+
 ### Receiving a Sender Key Package
 
 Sender Key packages arrive through the normal message delivery path: a WebSocket event when the recipient is online, or the sync endpoint when the recipient was offline. Each package is a message of type sender_key.
