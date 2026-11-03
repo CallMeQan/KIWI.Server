@@ -11,6 +11,7 @@ import java.sql.ResultSet;
 import java.util.HashSet;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -54,6 +55,15 @@ class ExpectedFlowSchemaTest {
     }
 
     @Test
+    void groupInviteCodesAreRestoredWithOneActiveIndex() {
+        Set<String> columns = columnsOf("group_invite_codes");
+        assertEquals(Set.of("invite_id", "conversation_id", "code_hash", "created_by",
+                "created_at", "expires_at", "revoked_at"), columns);
+        assertTrue(indexNamesOf("group_invite_codes")
+                .contains("ux_group_invite_one_active"));
+    }
+
+    @Test
     void keyBundlesCarryTheTwoExpectedFlowKeys() {
         Set<String> columns = columnsOf("key_bundles");
         assertTrue(columns.contains("encryption_public_key"),
@@ -74,6 +84,23 @@ class ExpectedFlowSchemaTest {
                         columns.add(rows.getString(1));
                     }
                     return columns;
+                }
+            }
+        });
+    }
+
+    private Set<String> indexNamesOf(String table) {
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT indexname FROM pg_indexes "
+                            + "WHERE schemaname = current_schema() AND tablename = ?")) {
+                statement.setString(1, table);
+                try (ResultSet rows = statement.executeQuery()) {
+                    Set<String> indexes = new HashSet<>();
+                    while (rows.next()) {
+                        indexes.add(rows.getString(1));
+                    }
+                    return indexes;
                 }
             }
         });
