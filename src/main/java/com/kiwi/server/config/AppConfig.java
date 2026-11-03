@@ -33,6 +33,12 @@ public final class AppConfig {
      */
     public static final long DELIVERY_TOKEN_TTL_MIN = 10L;
 
+    /**
+     * Default and maximum lifetime of a group invite code.
+     */
+    public static final long DEFAULT_INVITE_TTL_MIN = 1440L;
+    public static final long MAX_INVITE_TTL_MIN = 43_200L;
+
     private final int port;
     private final String dbUrl;
     private final String dbUser;
