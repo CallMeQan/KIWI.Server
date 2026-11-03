@@ -206,11 +206,9 @@ public final class ConversationServlet extends BaseServlet {
         long callerId = requireUserId(req);
         long conversationId = parseConversationId(rawId);
         if ("POST".equalsIgnoreCase(req.getMethod())) {
-            CreateInviteRequest body = req.getContentLengthLong() <= 0
-                    ? new CreateInviteRequest(null)
-                    : readJson(req, CreateInviteRequest.class);
+            CreateInviteRequest body = readJsonOptional(req, CreateInviteRequest.class);
             IssuedInvite issued = groupInviteService.mint(callerId, conversationId,
-                    body.expiresInMinutes());
+                    body == null ? null : body.expiresInMinutes());
             res.setHeader("Cache-Control", "no-store");
             writeJson(res, 201, ApiResponse.ok(new InviteResponse(issued.inviteId(),
                     conversationId, issued.code(), issued.expiresAt())));

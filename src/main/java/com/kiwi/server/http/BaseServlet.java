@@ -58,6 +58,19 @@ public abstract class BaseServlet extends HttpServlet {
     }
 
     protected static <T> T readJson(HttpServletRequest req, Class<T> type) throws IOException {
+        T value = readJsonOptional(req, type);
+        if (value == null) {
+            throw new ValidationException("Request body is required");
+        }
+        return value;
+    }
+
+    /**
+     * Reads a JSON body, returning {@code null} when the request has no bytes.
+     * Content-Length is not trusted: chunked requests report -1.
+     */
+    protected static <T> T readJsonOptional(HttpServletRequest req, Class<T> type)
+            throws IOException {
         long declaredLength = req.getContentLengthLong();
         if (declaredLength > MAX_JSON_BYTES) {
             throw new PayloadTooLargeException("JSON req body is too large");
@@ -68,15 +81,11 @@ public abstract class BaseServlet extends HttpServlet {
             throw new PayloadTooLargeException("JSON request body is too large");
         }
         if (bytes.length == 0) {
-            throw new ValidationException("Request body is required");
+            return null;
         }
 
         String json = new String(bytes, StandardCharsets.UTF_8);
-        T value = JsonUtil.GSON.fromJson(json, type);
-        if (value == null) {
-            throw new ValidationException("Request body is required");
-        }
-        return value;
+        return JsonUtil.GSON.fromJson(json, type);
     }
 
     protected static void requireMethod(HttpServletRequest req, String method) {

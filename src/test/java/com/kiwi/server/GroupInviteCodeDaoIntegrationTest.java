@@ -20,11 +20,17 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
 import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -118,6 +124,43 @@ class GroupInviteCodeDaoIntegrationTest {
         dao.revokeActiveByConversation(groupId);
         assertNotNull(dao.insert(groupId,
                 InviteCodeGenerator.hash("ABCDEFGH5678"), aliceId, expiry));
+    }
+
+    @Test
+    void revokeAfterConcurrentInsertUsesWallClock() throws Exception {
+        long groupId = createGroup(aliceId);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        CountDownLatch txStarted = new CountDownLatch(1);
+        CountDownLatch rowInserted = new CountDownLatch(1);
+        try {
+            Future<?> revoker = pool.submit(() -> database.inTransaction(connection -> {
+                try (Statement statement = connection.createStatement()) {
+                    statement.execute("SELECT now()");
+                }
+                txStarted.countDown();
+                try {
+                    if (!rowInserted.await(5, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Concurrent insert did not finish");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Interrupted", e);
+                }
+                dao.revokeActiveByConversation(groupId);
+                return null;
+            }));
+            assertTrue(txStarted.await(5, TimeUnit.SECONDS));
+
+            String hash = InviteCodeGenerator.hash("ABCDEFGH1234");
+            dao.insert(groupId, hash, aliceId,
+                    Instant.now().plus(1, ChronoUnit.HOURS));
+            rowInserted.countDown();
+
+            revoker.get(10, TimeUnit.SECONDS);
+            assertTrue(dao.findActiveByHash(hash).isEmpty());
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     private long createGroup(long ownerId) {

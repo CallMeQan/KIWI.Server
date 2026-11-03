@@ -32,7 +32,7 @@ public final class GroupInviteCodeDaoImpl implements GroupInviteCodeDao {
                     + "FROM group_invite_codes "
                     + "WHERE code_hash = ? AND revoked_at IS NULL AND expires_at > now()";
     private static final String REVOKE_ACTIVE_SQL =
-            "UPDATE group_invite_codes SET revoked_at = now() "
+            "UPDATE group_invite_codes SET revoked_at = clock_timestamp() "
                     + "WHERE conversation_id = ? AND revoked_at IS NULL";
 
     private final Database database;

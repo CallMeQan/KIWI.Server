@@ -12,6 +12,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -365,6 +366,30 @@ class ConversationHttpIntegrationTest {
                 JsonUtil.json("code", "abc")).statusCode());
         assertEquals(404, post("/api/conversations/join", bobToken,
                 JsonUtil.json("code", "ZZZZZZZZZZZZ")).statusCode());
+    }
+
+    @Test
+    void chunkedInviteMintReadsExpiresInMinutes() throws Exception {
+        long groupId = data(post("/api/conversations/group", aliceToken,
+                JsonUtil.json("encryptedMeta", "chunked"))).get("conversationId")
+                .getAsLong();
+        byte[] body = "{\"expiresInMinutes\":5}".getBytes(StandardCharsets.UTF_8);
+        HttpRequest request = HttpRequest.newBuilder(
+                        URI.create(baseUrl + "/api/conversations/" + groupId + "/invites"))
+                .timeout(Duration.ofSeconds(10))
+                .header("Authorization", "Bearer " + aliceToken)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofInputStream(
+                        () -> new ByteArrayInputStream(body)))
+                .build();
+
+        HttpResponse<String> response = client.send(request,
+                HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(201, response.statusCode());
+        Instant expiresAt = Instant.parse(data(response).get("expiresAt").getAsString());
+        assertTrue(expiresAt.isAfter(Instant.now().plusSeconds(4 * 60)));
+        assertTrue(expiresAt.isBefore(Instant.now().plusSeconds(6 * 60)));
     }
 
     private Registration registerAndLogin(String username) throws Exception {
