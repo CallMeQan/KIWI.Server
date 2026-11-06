@@ -2,7 +2,7 @@
 #
 #   cp .env.example .env        # set KIWI_DB_PASSWORD and KIWI_JWT_SECRET
 #   docker compose up --build
-#   curl.exe -i http://localhost:8080/api/health
+#   curl.exe -i http://localhost:8081/api/health
 #
 # Compose reads KIWI_DB_PASSWORD, KIWI_JWT_SECRET and KIWI_HOST_PORT from .env
 # (or the shell). The container always talks to the `db` service on 5432; a
@@ -27,7 +27,7 @@ services:
   server:
     build: .
     environment:
-      KIWI_PORT: 8080
+      KIWI_PORT: 8081
       KIWI_DB_URL: jdbc:postgresql://db:5432/kiwi
       KIWI_DB_USER: kiwi
       KIWI_DB_PASSWORD: ${KIWI_DB_PASSWORD:?set KIWI_DB_PASSWORD in .env}
@@ -35,7 +35,7 @@ services:
       KIWI_TOKEN_TTL_MIN: ${KIWI_TOKEN_TTL_MIN:-1440}
       KIWI_UPLOAD_DIR: /app/uploads
     ports:
-      - "${KIWI_HOST_PORT:-8080}:8080"
+      - "${KIWI_HOST_PORT:-8081}:8081"
     volumes:
       - kiwi-uploads:/app/uploads
     depends_on:

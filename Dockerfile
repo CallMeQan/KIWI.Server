@@ -31,11 +31,11 @@ RUN addgroup -S kiwi \
  && chown -R kiwi:kiwi /app
 
 ENV KIWI_UPLOAD_DIR=/app/uploads
-EXPOSE 8080
+EXPOSE 8081
 VOLUME ["/app/uploads"]
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
-    CMD wget -q --spider "http://127.0.0.1:${KIWI_PORT:-8080}/api/health"
+    CMD wget -q --spider "http://127.0.0.1:${KIWI_PORT:-8081}/api/health"
 
 USER kiwi
 ENTRYPOINT ["/usr/local/bin/entrypoint"]
