@@ -9,7 +9,7 @@ documentation lives in [`docs/README.md`](docs/README.md).
 
 ## Stack
 
-- Java 21, Gradle (Groovy), Jetty 12 ee10, native WebSocket
+- Java 25, Gradle (Groovy), Jetty 12 ee10, native WebSocket
 - PostgreSQL, plain JDBC (`PreparedStatement`, no ORM)
 - Gson, jjwt HS256, BCrypt, SLF4J/Logback
 - JUnit 5; database-backed tests run when `KIWI_TEST_DB_*` is set
@@ -35,7 +35,7 @@ or inner package signatures. It never sees private keys.
 
 ## Requirements
 
-- JDK 21
+- JDK 25
 - PostgreSQL 16+
 - Gradle wrapper included
 

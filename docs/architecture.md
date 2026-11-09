@@ -29,7 +29,7 @@ CORS, cleanup scheduling, and CI pipelines are out of scope.
 
 | Layer | Choice |
 |---|---|
-| Language | Java 21 |
+| Language | Java 25 |
 | HTTP/WebSocket | Jetty 12 ee10, Jakarta Servlet 6, native WebSocket |
 | Build | Gradle 8.10 (Groovy), `application` and `war` plugins |
 | Database | PostgreSQL 16+, plain JDBC `PreparedStatement` |

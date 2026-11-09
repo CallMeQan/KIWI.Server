@@ -70,7 +70,7 @@ real deployment.
 
 ## Build and quality
 
-- Java 21 toolchain, UTF-8 source encoding.
+- Java 25 toolchain, UTF-8 source encoding.
 - Compiler warnings enabled with `-Xlint:all,-serial`.
 - JUnit 5.
 - No formatter or linter is configured.
