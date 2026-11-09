@@ -47,7 +47,7 @@ Out of scope:
 
 | Layer | Choice |
 |---|---|
-| Language | Java 21 |
+| Language | Java 25 |
 | Build | Gradle, Groovy DSL |
 | HTTP | Jetty 12 ee10, Jakarta Servlet 6 |
 | WebSocket | Jetty 12 native |

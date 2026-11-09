@@ -2,7 +2,7 @@
 
 ## Local prerequisites
 
-- JDK 21.
+- JDK 25.
 - PostgreSQL 16 or newer.
 - Gradle wrapper included in the repository.
 
@@ -60,8 +60,8 @@ docker run --rm -p 8080:8080 `
 
 Image details:
 
-- Build stage: `gradle:8.10-jdk21-alpine`, Gradle cache mount, `installDist`.
-- Runtime stage: `eclipse-temurin:21-jre-alpine`.
+- Build stage: `gradle:9.7.1-jdk25-alpine`, Gradle cache mount, `installDist`.
+- Runtime stage: `eclipse-temurin:25-jre-alpine`.
 - Runs as non-root user `kiwi`.
 - Working directory `/app`; application under `/app/kiwi-server`.
 - Migrations baked at `/app/kiwi-server/db/migration`.

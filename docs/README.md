@@ -47,7 +47,7 @@ private keys, or decrypted file contents.
 
 ## Quick start
 
-Prerequisites: JDK 21 and PostgreSQL 16+.
+Prerequisites: JDK 25 and PostgreSQL 16+.
 
 ```powershell
 Copy-Item .env.example .env

@@ -1,4 +1,4 @@
-FROM gradle:8.10-jdk21-alpine AS build
+FROM gradle:9.7.1-jdk25-alpine AS build
 USER root
 WORKDIR /build
 ENV GRADLE_USER_HOME=/home/gradle/.gradle
@@ -14,7 +14,7 @@ COPY src/ src/
 RUN --mount=type=cache,target=/home/gradle/.gradle,sharing=locked \
     gradle --no-daemon installDist
 
-FROM eclipse-temurin:21-jre-alpine AS run
+FROM eclipse-temurin:25-jre-alpine AS run
 WORKDIR /app
 
 COPY --from=build /build/build/install/kiwi-server/ /app/kiwi-server/

@@ -6,7 +6,7 @@ Starting, stopping, checking, backing up, or troubleshooting a KIWI deployment.
 
 ## Prerequisites
 
-- JDK 21 for local runs, or Docker for container runs.
+- JDK 25 for local runs, or Docker for container runs.
 - PostgreSQL 16+.
 - `KIWI_DB_PASSWORD` and `KIWI_JWT_SECRET` (32+ UTF-8 bytes).
 - Network access to the database and the configured upload directory.
