@@ -69,13 +69,13 @@ class UserServiceIntegrationTest {
     void findsExactUsername() {
         UserSearchResult result = service.searchByUsername(username);
 
-        assertEquals(userId, result.userId());
-        assertEquals(username, result.username());
+        assertEquals(userId, result.getUserId());
+        assertEquals(username, result.getUsername());
     }
 
     @Test
     void trimsTheQuery() {
-        assertEquals(userId, service.searchByUsername("  " + username + "  ").userId());
+        assertEquals(userId, service.searchByUsername("  " + username + "  ").getUserId());
     }
 
     @Test

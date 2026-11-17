@@ -1,7 +1,7 @@
 package com.kiwi.server.http;
 
-import com.kiwi.server.dto.ApiResponse;
-import com.kiwi.server.dto.UserSearchResponse;
+import com.kiwi.server.dto.response.ApiResponse;
+import com.kiwi.server.dto.response.UserSearchResponse;
 import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.service.UserSearchResult;
 import com.kiwi.server.service.UserService;
@@ -43,8 +43,8 @@ public final class UserServlet extends BaseServlet {
         requireMethod(req, "GET");
         UserSearchResult result = userService.searchByUsername(
                 req.getParameter("username"));
-        logger.debug("User search matched userId={}", result.userId());
+        logger.debug("User search matched userId={}", result.getUserId());
         writeJson(res, 200, ApiResponse.ok(new UserSearchResponse(
-                result.userId(), result.username())));
+                result.getUserId(), result.getUsername())));
     }
 }
