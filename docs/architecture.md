@@ -63,17 +63,14 @@ dependency injection framework.
 | Package | Responsibility |
 |---|---|
 | `config` | Environment parsing, JDBC connections/transactions, migration runner |
-| `http` | Servlet controllers and shared request/response handling |
+| `http` | Servlets, the JWT request filter, the uniform error writer |
 | `ws` | WebSocket upgrade, session registry, realtime envelopes |
-| `auth` | Registration, login, JWT parsing, session validation, request filter |
-| `service` | Business rules, transactions, validation, event publication |
+| `service` | Business rules, transactions, validation, events; sub-packages `auth`, `invite`, `delivery` |
 | `dao` | SQL and row mapping behind interfaces |
 | `model` | Domain objects |
-| `dto` | Request and response shapes |
-| `view` | Entity-to-DTO mapping |
-| `delivery` | Single-use upload tokens |
-| `util` | JSON, HTTP, JDBC, file, and number helpers |
-| `exception` | Status-bearing API exceptions and the uniform error writer |
+| `dto` | `request`, `response` shapes and `mapper` (model to response) |
+| `util` | JSON, HTTP, JDBC and file helpers |
+| `exception` | Status-bearing API exceptions |
 
 DAOs and services are always interface + `Impl`. `Main` is the only composition
 root. This is deliberate OOP evidence for the course and keeps wiring visible.
