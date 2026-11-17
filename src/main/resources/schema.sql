@@ -11,4 +11,4 @@
 --
 -- This file is kept only so older links, IDE dialect mappings, and notes that
 -- reference `schema.sql` still resolve. It contains no DDL and must not be used
--- to initialise a database. See README.md and MVP.md.
+-- to initialise a database. See README.md.

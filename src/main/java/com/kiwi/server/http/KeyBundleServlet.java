@@ -1,24 +1,22 @@
 package com.kiwi.server.http;
 
-import com.kiwi.server.dto.ApiResponse;
-import com.kiwi.server.dto.KeyBundleRequest;
+import com.kiwi.server.dto.response.ApiResponse;
+import com.kiwi.server.dto.request.KeyBundleRequest;
 import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.exception.ValidationException;
 import com.kiwi.server.model.KeyBundle;
 import com.kiwi.server.service.KeyService;
-import com.kiwi.server.view.KeyViewMapper;
+import com.kiwi.server.dto.mapper.KeyViewMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Public key bundle routes.
  *
- * <p>{@code GET /bundle/{userId}} is canonical; {@code GET /{userId}} is a
- * temporary compatibility alias. Both call the same handler.</p>
+ * <p>{@code PUT /bundle} uploads your keys, {@code GET /bundle/{userId}} reads someone's keys.</p>
  */
 public final class KeyBundleServlet extends BaseServlet {
     private static final Logger logger = LoggerFactory.getLogger(KeyBundleServlet.class);
@@ -27,7 +25,7 @@ public final class KeyBundleServlet extends BaseServlet {
     private final KeyService keyService;
 
     public KeyBundleServlet(KeyService keyService) {
-        this.keyService = Objects.requireNonNull(keyService, "keyService");
+        this.keyService = keyService;
     }
 
     @Override
@@ -39,12 +37,8 @@ public final class KeyBundleServlet extends BaseServlet {
         }
 
         String[] segments = path.substring(1).split("/", -1);
-        if (segments.length == 1) {
-            if (BUNDLE.equals(segments[0])) {
-                putBundle(req, res);
-            } else {
-                getBundle(req, res, segments[0]);
-            }
+        if (segments.length == 1 && BUNDLE.equals(segments[0])) {
+            putBundle(req, res);
             return;
         }
 
@@ -73,7 +67,6 @@ public final class KeyBundleServlet extends BaseServlet {
         requireMethod(req, "GET");
         long userId = parseUserId(rawUserId);
         KeyBundle bundle = keyService.get(userId);
-        logger.debug("Key bundle fetched targetUserId={}", userId);
         writeJson(res, 200, ApiResponse.ok(KeyViewMapper.toResponse(bundle)));
     }
 

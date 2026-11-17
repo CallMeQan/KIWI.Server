@@ -60,9 +60,6 @@ Every server feature, its entry point, and the document that covers it.
 | WebSocket authentication | `?token=<jwt>` at upgrade, rechecked per message | [WebSocket](../websocket.md) |
 | WebSocket events | `MESSAGE`, `ACK`, `ERROR`, `CONVERSATION_CHANGED` (`MEMBER_JOINED` included), `CONVERSATION_REMOVED`, `CONVERSATION_DELETED` | [WebSocket](../websocket.md) |
 | Migration runner | Versioned, checksummed, forward-only SQL | [Database](../database.md) |
-| Docker startup | Wait for DB, migrate, then exec server | [Deployment](../deployment.md) |
-| Healthcheck | Container probes `/api/health` | [Deployment](../deployment.md) |
-| Security invariant test | Scans packages for content cryptography | [Testing](../testing.md) |
 
 ## Out of scope
 

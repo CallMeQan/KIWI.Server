@@ -1,33 +1,32 @@
 package com.kiwi.server.http;
 
-import com.kiwi.server.dto.ApiResponse;
-import com.kiwi.server.dto.AddMemberRequest;
-import com.kiwi.server.dto.ConversationResponse;
-import com.kiwi.server.dto.CreateInviteRequest;
-import com.kiwi.server.dto.DeleteConversationResponse;
-import com.kiwi.server.dto.DirectConversationRequest;
-import com.kiwi.server.dto.GroupConversationRequest;
-import com.kiwi.server.dto.InviteResponse;
-import com.kiwi.server.dto.JoinConversationRequest;
-import com.kiwi.server.dto.KickMemberResponse;
-import com.kiwi.server.dto.LeaveConversationResponse;
-import com.kiwi.server.dto.RevokeInviteResponse;
-import com.kiwi.server.dto.UpdateMetaRequest;
+import com.kiwi.server.dto.response.ApiResponse;
+import com.kiwi.server.dto.request.AddMemberRequest;
+import com.kiwi.server.dto.response.ConversationResponse;
+import com.kiwi.server.dto.request.CreateInviteRequest;
+import com.kiwi.server.dto.response.DeleteConversationResponse;
+import com.kiwi.server.dto.request.DirectConversationRequest;
+import com.kiwi.server.dto.request.GroupConversationRequest;
+import com.kiwi.server.dto.response.InviteResponse;
+import com.kiwi.server.dto.request.JoinConversationRequest;
+import com.kiwi.server.dto.response.KickMemberResponse;
+import com.kiwi.server.dto.response.LeaveConversationResponse;
+import com.kiwi.server.dto.response.RevokeInviteResponse;
+import com.kiwi.server.dto.request.UpdateMetaRequest;
 import com.kiwi.server.exception.MethodNotAllowedException;
 import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.exception.ValidationException;
-import com.kiwi.server.invite.GroupInviteService;
-import com.kiwi.server.invite.IssuedInvite;
+import com.kiwi.server.service.invite.GroupInviteService;
+import com.kiwi.server.service.invite.IssuedInvite;
 import com.kiwi.server.model.ConversationDetails;
 import com.kiwi.server.service.ConversationService;
 import com.kiwi.server.service.KickResult;
-import com.kiwi.server.view.ConversationViewMapper;
+import com.kiwi.server.dto.mapper.ConversationViewMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -59,10 +58,8 @@ public final class ConversationServlet extends BaseServlet {
 
     public ConversationServlet(ConversationService conversationService,
                                GroupInviteService groupInviteService) {
-        this.conversationService = Objects.requireNonNull(conversationService,
-                "conversationService");
-        this.groupInviteService = Objects.requireNonNull(groupInviteService,
-                "groupInviteService");
+        this.conversationService = conversationService;
+        this.groupInviteService = groupInviteService;
     }
 
     @Override
@@ -149,8 +146,6 @@ public final class ConversationServlet extends BaseServlet {
         for (ConversationDetails details : conversationService.list(callerId)) {
             responses.add(ConversationViewMapper.toResponse(details));
         }
-        logger.debug("Listed conversations callerId={} count={}", callerId,
-                responses.size());
         writeJson(res, 200, ApiResponse.ok(responses));
     }
 
@@ -160,8 +155,6 @@ public final class ConversationServlet extends BaseServlet {
         long callerId = requireUserId(req);
         long conversationId = parseConversationId(rawId);
         ConversationDetails details = conversationService.get(callerId, conversationId);
-        logger.debug("Fetched conversation callerId={} conversationId={}",
-                callerId, conversationId);
         writeJson(res, 200, ApiResponse.ok(ConversationViewMapper.toResponse(details)));
     }
 
@@ -185,9 +178,9 @@ public final class ConversationServlet extends BaseServlet {
         long conversationId = parseConversationId(rawId);
         AddMemberRequest body = readJson(req, AddMemberRequest.class);
         ConversationDetails details = conversationService.addMember(callerId,
-                conversationId, body.userId());
+                conversationId, body.getUserId());
         logger.info("Group member added callerId={} conversationId={} userId={}",
-                callerId, conversationId, body.userId());
+                callerId, conversationId, body.getUserId());
         writeJson(res, 200, ApiResponse.ok(ConversationViewMapper.toResponse(details)));
     }
 
@@ -195,7 +188,7 @@ public final class ConversationServlet extends BaseServlet {
         requireMethod(req, "POST");
         long callerId = requireUserId(req);
         JoinConversationRequest body = readJson(req, JoinConversationRequest.class);
-        ConversationDetails details = groupInviteService.join(callerId, body.code());
+        ConversationDetails details = groupInviteService.join(callerId, body.getCode());
         logger.info("Joined group by invite callerId={} conversationId={}",
                 callerId, details.getConversation().getConversationId());
         writeJson(res, 200, ApiResponse.ok(ConversationViewMapper.toResponse(details)));
@@ -208,10 +201,10 @@ public final class ConversationServlet extends BaseServlet {
         if ("POST".equalsIgnoreCase(req.getMethod())) {
             CreateInviteRequest body = readJsonOptional(req, CreateInviteRequest.class);
             IssuedInvite issued = groupInviteService.mint(callerId, conversationId,
-                    body == null ? null : body.expiresInMinutes());
+                    body == null ? null : body.getExpiresInMinutes());
             res.setHeader("Cache-Control", "no-store");
-            writeJson(res, 201, ApiResponse.ok(new InviteResponse(issued.inviteId(),
-                    conversationId, issued.code(), issued.expiresAt())));
+            writeJson(res, 201, ApiResponse.ok(new InviteResponse(issued.getInviteId(),
+                    conversationId, issued.getCode(), issued.getExpiresAt())));
             return;
         }
         if ("DELETE".equalsIgnoreCase(req.getMethod())) {
@@ -241,8 +234,8 @@ public final class ConversationServlet extends BaseServlet {
         KickResult result = conversationService.kick(callerId, conversationId,
                 targetUserId);
         writeJson(res, 200, ApiResponse.ok(new KickMemberResponse(
-                result.conversationId(), result.memberIds(), result.epoch(),
-                result.removedUserId())));
+                result.getConversationId(), result.getMemberIds(), result.getEpoch(),
+                result.getRemovedUserId())));
     }
 
     private void deleteGroup(HttpServletRequest req, HttpServletResponse res, String rawId)

@@ -1,19 +1,17 @@
 package com.kiwi.server.http;
 
-import com.kiwi.server.auth.AuthFilter;
-import com.kiwi.server.auth.AuthService;
-import com.kiwi.server.auth.records.LoginResult;
-import com.kiwi.server.auth.records.UserAccount;
-import com.kiwi.server.dto.ApiResponse;
-import com.kiwi.server.dto.LoginRequest;
-import com.kiwi.server.dto.RegisterRequest;
+import com.kiwi.server.service.auth.AuthService;
+import com.kiwi.server.service.auth.LoginResult;
+import com.kiwi.server.service.auth.UserAccount;
+import com.kiwi.server.dto.response.ApiResponse;
+import com.kiwi.server.dto.request.LoginRequest;
+import com.kiwi.server.dto.request.RegisterRequest;
 import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.exception.UnauthorizedException;
-import com.kiwi.server.view.AuthViewMapper;
+import com.kiwi.server.dto.mapper.AuthViewMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,7 +30,7 @@ public final class AuthServlet extends BaseServlet {
     private final AuthService authService;
 
     public AuthServlet(AuthService authService) {
-        this.authService = Objects.requireNonNull(authService, "authService");
+        this.authService = authService;
     }
 
     @Override
@@ -43,13 +41,16 @@ public final class AuthServlet extends BaseServlet {
             throw new NotFoundException("Not found");
         }
 
-        logger.debug("Auth route {} {}", req.getMethod(), path);
-        switch (path) {
-            case REGISTER_PATH -> register(req, res);
-            case LOGIN_PATH -> login(req, res);
-            case LOGOUT_PATH -> logout(req, res);
-            case ME_PATH -> me(req, res);
-            default -> throw new NotFoundException("Not found");
+        if (path.equals(REGISTER_PATH)) {
+            register(req, res);
+        } else if (path.equals(LOGIN_PATH)) {
+            login(req, res);
+        } else if (path.equals(LOGOUT_PATH)) {
+            logout(req, res);
+        } else if (path.equals(ME_PATH)) {
+            me(req, res);
+        } else {
+            throw new NotFoundException("Not found");
         }
     }
 
@@ -58,7 +59,7 @@ public final class AuthServlet extends BaseServlet {
         RegisterRequest body = readJson(req, RegisterRequest.class);
         LoginResult result = authService.register(body.getUsername(), body.getPassword(),
                 body.getEncryptionPublicKey(), body.getIdentitySigningPublicKey());
-        logger.info("Registered userId={}", result.user().getId());
+        logger.info("Registered userId={}", result.getUser().getId());
         writeJson(res, 201, ApiResponse.ok(AuthViewMapper.toAuthResponse(result)));
     }
 
@@ -66,7 +67,7 @@ public final class AuthServlet extends BaseServlet {
         requireMethod(req, "POST");
         LoginRequest body = readJson(req, LoginRequest.class);
         LoginResult result = authService.login(body.getUsername(), body.getPassword());
-        logger.info("Login succeeded userId={}", result.user().getId());
+        logger.info("Login succeeded userId={}", result.getUser().getId());
         writeJson(res, 200, ApiResponse.ok(AuthViewMapper.toAuthResponse(result)));
     }
 

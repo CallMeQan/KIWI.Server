@@ -7,13 +7,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public final class AppConfig {
-    private static final Logger logger = LoggerFactory.getLogger(AppConfig.class);
     public static final int DEFAULT_PORT = 8080;
     public static final String DEFAULT_DB_URL = "jdbc:postgresql://localhost:5432/mydb";
     public static final String DEFAULT_DB_USER = "postgres";
@@ -57,8 +53,6 @@ public final class AppConfig {
         this.uploadDir = uploadDir;
         this.tokenTtlMinutes = tokenTtlMinutes;
         validate();
-        logger.debug("Configuration loaded: port={}, uploadDir={}, tokenTtlMinutes={}",
-                port, uploadDir, tokenTtlMinutes);
     }
 
     /**
@@ -66,7 +60,7 @@ public final class AppConfig {
      */
     public static AppConfig fromEnv() {
         Dotenv env = Dotenv.load();
-        return fromLookup(env::get);
+        return fromLookup(key -> env.get(key));
     }
 
     /**
@@ -74,8 +68,7 @@ public final class AppConfig {
      * of whatever happens to be in the developer's .env file.
      */
     public static AppConfig from(Map<String, String> values) {
-        Objects.requireNonNull(values, "values");
-        return fromLookup(values::get);
+        return fromLookup(key -> values.get(key));
     }
 
     private static AppConfig fromLookup(Function<String, String> lookup) {

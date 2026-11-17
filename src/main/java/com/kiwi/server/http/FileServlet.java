@@ -1,10 +1,10 @@
 package com.kiwi.server.http;
 
-import com.kiwi.server.delivery.DeliveryTokenService;
-import com.kiwi.server.delivery.IssuedDeliveryToken;
-import com.kiwi.server.dto.ApiResponse;
-import com.kiwi.server.dto.DeliveryTokenResponse;
-import com.kiwi.server.dto.FileUploadResponse;
+import com.kiwi.server.service.delivery.DeliveryTokenService;
+import com.kiwi.server.service.delivery.IssuedDeliveryToken;
+import com.kiwi.server.dto.response.ApiResponse;
+import com.kiwi.server.dto.response.DeliveryTokenResponse;
+import com.kiwi.server.dto.response.FileUploadResponse;
 import com.kiwi.server.exception.InvalidDeliveryTokenException;
 import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.exception.PayloadTooLargeException;
@@ -20,7 +20,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -46,9 +45,8 @@ public final class FileServlet extends BaseServlet {
     public FileServlet(FileService fileService,
                        DeliveryTokenService deliveryTokenService,
                        long maxBytes) {
-        this.fileService = Objects.requireNonNull(fileService, "fileService");
-        this.deliveryTokenService = Objects.requireNonNull(deliveryTokenService,
-                "deliveryTokenService");
+        this.fileService = fileService;
+        this.deliveryTokenService = deliveryTokenService;
         if (maxBytes <= 0) {
             throw new IllegalArgumentException("maxBytes must be positive");
         }
@@ -87,7 +85,7 @@ public final class FileServlet extends BaseServlet {
         res.setHeader("Cache-Control", "no-store");
         logger.info("Minted file upload token");
         writeJson(res, 201, ApiResponse.ok(new DeliveryTokenResponse(
-                issued.token(), TOKEN_TYPE, issued.expiresAt())));
+                issued.getToken(), TOKEN_TYPE, issued.getExpiresAt())));
     }
 
     private void upload(HttpServletRequest req, HttpServletResponse res) throws Exception {
@@ -122,12 +120,12 @@ public final class FileServlet extends BaseServlet {
 
         res.setStatus(200);
         res.setContentType("application/octet-stream");
-        res.setContentLengthLong(download.size());
+        res.setContentLengthLong(download.getSize());
         res.setHeader("Cache-Control", "no-store");
         res.setHeader("X-Content-Type-Options", "nosniff");
         res.setHeader("Content-Disposition", "attachment");
 
-        try (InputStream in = Files.newInputStream(download.path());
+        try (InputStream in = Files.newInputStream(download.getPath());
              OutputStream out = res.getOutputStream()) {
             copy(in, out);
         }
@@ -137,7 +135,7 @@ public final class FileServlet extends BaseServlet {
         } catch (RuntimeException e) {
             logger.warn("Could not mark file downloaded fileId={}", fileId);
         }
-        logger.info("Downloaded file fileId={} size={}", download.fileId(), download.size());
+        logger.info("Downloaded file fileId={} size={}", download.getFileId(), download.getSize());
     }
 
     private static long parseFileId(String value) {

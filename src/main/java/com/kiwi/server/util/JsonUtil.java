@@ -7,8 +7,6 @@ import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSerializer;
 
 import java.time.Instant;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Shared Gson instance.
@@ -17,8 +15,6 @@ import org.slf4j.LoggerFactory;
  * as required by the API envelope. Instants are ISO-8601 UTC strings.
  */
 public final class JsonUtil {
-    private static final Logger logger = LoggerFactory.getLogger(JsonUtil.class);
-
     public static final Gson GSON = new GsonBuilder()
             .serializeNulls()
             .registerTypeAdapter(Instant.class,
@@ -43,7 +39,6 @@ public final class JsonUtil {
             .create();
 
     static {
-        logger.debug("JSON serializer configured");
     }
 
     private JsonUtil() {

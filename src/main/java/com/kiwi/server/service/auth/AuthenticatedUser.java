@@ -1,0 +1,38 @@
+package com.kiwi.server.service.auth;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public final class AuthenticatedUser {
+    private final long userId;
+    private final String username;
+    private final UUID sessionId;
+    private final Instant expiresAt;
+
+    public AuthenticatedUser(long userId, String username, UUID sessionId, Instant expiresAt) {
+        this.userId = userId;
+        this.username = username;
+        this.sessionId = sessionId;
+        this.expiresAt = expiresAt;
+    }
+
+    public long getUserId() {
+        return userId;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public UUID getSessionId() {
+        return sessionId;
+    }
+
+    public Instant getExpiresAt() {
+        return expiresAt;
+    }
+
+    public AuthenticatedUser(long userId, String username, UUID sessionId) {
+        this(userId, username, sessionId, null);
+    }
+}

@@ -1,5 +1,6 @@
 package com.kiwi.server.dao;
 
+import com.kiwi.server.model.MemberRole;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.model.Conversation;
 import com.kiwi.server.model.ConversationMember;
@@ -13,14 +14,9 @@ import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public final class ConversationDaoImpl implements ConversationDao {
-    private static final Logger logger = LoggerFactory.getLogger(ConversationDaoImpl.class);
-
     private static final String INSERT_DIRECT_SQL =
             "INSERT INTO conversations (type, direct_user_low, direct_user_high) "
                     + "VALUES ('DIRECT', ?, ?) "
@@ -89,12 +85,11 @@ public final class ConversationDaoImpl implements ConversationDao {
     private final Database database;
 
     public ConversationDaoImpl(Database database) {
-        this.database = Objects.requireNonNull(database, "database");
+        this.database = database;
     }
 
     @Override
     public DirectConversation insertDirect(long lowUserId, long highUserId) {
-        logger.debug("Inserting direct conversation");
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(INSERT_DIRECT_SQL)) {
@@ -113,8 +108,6 @@ public final class ConversationDaoImpl implements ConversationDao {
                     conversation.setEpoch(resultSet.getLong("epoch"));
                     conversation.setCreatedAt(JdbcUtil.toInstant(
                             resultSet.getObject("created_at", OffsetDateTime.class)));
-                    logger.debug("Inserted direct conversation conversationId={}",
-                            conversation.getConversationId());
                     return conversation;
                 }
             }
@@ -123,7 +116,6 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public GroupConversation insertGroup(String encryptedMeta) {
-        logger.debug("Inserting group conversation");
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(INSERT_GROUP_SQL)) {
@@ -140,8 +132,6 @@ public final class ConversationDaoImpl implements ConversationDao {
                     conversation.setEpoch(resultSet.getLong("epoch"));
                     conversation.setCreatedAt(JdbcUtil.toInstant(
                             resultSet.getObject("created_at", OffsetDateTime.class)));
-                    logger.debug("Inserted group conversation conversationId={}",
-                            conversation.getConversationId());
                     return conversation;
                 }
             }
@@ -150,7 +140,6 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public Optional<Conversation> findById(long conversationId) {
-        logger.debug("Finding conversation conversationId={}", conversationId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_BY_ID_SQL)) {
@@ -166,7 +155,6 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public List<Conversation> findByUserId(long userId) {
-        logger.debug("Finding conversations for userId={}", userId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_BY_USER_SQL)) {
@@ -184,7 +172,6 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public Optional<Conversation> findDirectByPair(long lowUserId, long highUserId) {
-        logger.debug("Finding direct conversation by pair");
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_DIRECT_BY_PAIR_SQL)) {
@@ -201,7 +188,6 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public boolean lockConversation(long conversationId) {
-        logger.debug("Locking conversation conversationId={}", conversationId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(LOCK_CONVERSATION_SQL)) {
@@ -214,16 +200,14 @@ public final class ConversationDaoImpl implements ConversationDao {
     }
 
     @Override
-    public boolean addMember(long conversationId, long userId, String role,
+    public boolean addMember(long conversationId, long userId, MemberRole role,
                              long historyFloorMsgId) {
-        logger.debug("Adding conversation member conversationId={} userId={}",
-                conversationId, userId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(ADD_MEMBER_SQL)) {
                 statement.setLong(1, conversationId);
                 statement.setLong(2, userId);
-                statement.setString(3, role);
+                statement.setString(3, role.name());
                 statement.setLong(4, historyFloorMsgId);
                 return statement.executeUpdate() == 1;
             }
@@ -232,7 +216,6 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public long bumpEpoch(long conversationId) {
-        logger.debug("Bumping conversation epoch conversationId={}", conversationId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(BUMP_EPOCH_SQL)) {
@@ -249,8 +232,6 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public boolean removeMember(long conversationId, long userId) {
-        logger.debug("Removing conversation member conversationId={} userId={}",
-                conversationId, userId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(REMOVE_MEMBER_SQL)) {
@@ -263,8 +244,6 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public boolean isMember(long conversationId, long userId) {
-        logger.debug("Checking conversation membership conversationId={} userId={}",
-                conversationId, userId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(IS_MEMBER_SQL)) {
@@ -279,8 +258,6 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public Optional<ConversationMember> findMember(long conversationId, long userId) {
-        logger.debug("Finding conversation member conversationId={} userId={}",
-                conversationId, userId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_MEMBER_SQL)) {
@@ -297,7 +274,6 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public List<Long> findMemberIds(long conversationId) {
-        logger.debug("Finding conversation member IDs conversationId={}", conversationId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_MEMBER_IDS_SQL)) {
@@ -316,8 +292,6 @@ public final class ConversationDaoImpl implements ConversationDao {
     @Override
     public List<Long> findMemberIdsWithHistoryFloorBelow(long conversationId,
                                                          long messageId) {
-        logger.debug("Finding push members conversationId={} messageId={}",
-                conversationId, messageId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_PUSH_MEMBER_IDS_SQL)) {
@@ -336,7 +310,6 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public List<ConversationMember> findMembers(long conversationId) {
-        logger.debug("Finding conversation members conversationId={}", conversationId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_MEMBERS_SQL)) {
@@ -354,7 +327,6 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public boolean updateEncryptedMeta(long conversationId, String encryptedMeta) {
-        logger.debug("Updating conversation metadata conversationId={}", conversationId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(UPDATE_META_SQL)) {
@@ -367,8 +339,6 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public boolean advanceLastMsgId(long conversationId, long messageId) {
-        logger.debug("Advancing conversation last message conversationId={} messageId={}",
-                conversationId, messageId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(ADVANCE_LAST_MSG_SQL)) {
@@ -381,7 +351,6 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public boolean deleteById(long conversationId) {
-        logger.debug("Deleting conversation conversationId={}", conversationId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(DELETE_SQL)) {
@@ -418,7 +387,7 @@ public final class ConversationDaoImpl implements ConversationDao {
         ConversationMember member = new ConversationMember();
         member.setConversationId(resultSet.getLong("conversation_id"));
         member.setUserId(resultSet.getLong("user_id"));
-        member.setRole(resultSet.getString("role"));
+        member.setRole(MemberRole.valueOf(resultSet.getString("role")));
         member.setJoinedAt(JdbcUtil.toInstant(
                 resultSet.getObject("joined_at", OffsetDateTime.class)));
         member.setHistoryFloorMsgId(resultSet.getLong("history_floor_msg_id"));

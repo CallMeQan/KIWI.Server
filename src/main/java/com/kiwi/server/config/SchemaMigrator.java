@@ -11,12 +11,10 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -75,17 +73,75 @@ public final class SchemaMigrator {
     }
 
     public SchemaMigrator(Database database, Path migrationsDir) {
-        this.database = Objects.requireNonNull(database, "database");
-        this.migrationsDir = Objects.requireNonNull(migrationsDir, "migrationsDir");
+        this.database = database;
+        this.migrationsDir = migrationsDir;
     }
 
     /** Outcome of one {@link #migrate(boolean)} call. */
-    public record Result(int applied, int alreadyApplied, boolean baselined,
-                         List<Integer> versions) {
+    public static final class Result {
+        private final int applied;
+        private final int alreadyApplied;
+        private final boolean baselined;
+        private final List<Integer> versions;
+
+        public Result(int applied, int alreadyApplied, boolean baselined, List<Integer> versions) {
+            this.applied = applied;
+            this.alreadyApplied = alreadyApplied;
+            this.baselined = baselined;
+            this.versions = versions;
+        }
+
+        public int getApplied() {
+            return applied;
+        }
+
+        public int getAlreadyApplied() {
+            return alreadyApplied;
+        }
+
+        public boolean isBaselined() {
+            return baselined;
+        }
+
+        public List<Integer> getVersions() {
+            return versions;
+        }
     }
 
-    private record Migration(int version, String description, Path path,
-                             String checksum, String sql) {
+    private static final class Migration {
+        private final int version;
+        private final String description;
+        private final Path path;
+        private final String checksum;
+        private final String sql;
+
+        public Migration(int version, String description, Path path, String checksum, String sql) {
+            this.version = version;
+            this.description = description;
+            this.path = path;
+            this.checksum = checksum;
+            this.sql = sql;
+        }
+
+        public int getVersion() {
+            return version;
+        }
+
+        public String getDescription() {
+            return description;
+        }
+
+        public Path getPath() {
+            return path;
+        }
+
+        public String getChecksum() {
+            return checksum;
+        }
+
+        public String getSql() {
+            return sql;
+        }
     }
 
     /**
@@ -106,11 +162,11 @@ public final class SchemaMigrator {
             Migration baseline = migrations.get(0);
             if (forceBaseline || schemaAlreadyPresent(baseline)) {
                 recordApplied(baseline);
-                applied.put(baseline.version(), baseline.checksum());
+                applied.put(baseline.getVersion(), baseline.getChecksum());
                 baselined = true;
                 logger.warn("Adopted existing schema: recorded {} as applied without "
                         + "re-running it. Future changes must use a new migration file.",
-                        baseline.path().getFileName());
+                        baseline.getPath().getFileName());
             }
         } else if (forceBaseline) {
             logger.warn("--baseline ignored: {} already contains {} row(s)",
@@ -119,21 +175,21 @@ public final class SchemaMigrator {
 
         List<Integer> appliedNow = new ArrayList<>();
         for (Migration migration : migrations) {
-            String recordedChecksum = applied.get(migration.version());
+            String recordedChecksum = applied.get(migration.getVersion());
             if (recordedChecksum != null) {
-                if (!recordedChecksum.equals(migration.checksum())) {
+                if (!recordedChecksum.equals(migration.getChecksum())) {
                     throw new IllegalStateException("Checksum mismatch for "
-                            + migration.path().getFileName() + " (version "
-                            + migration.version() + "). The file changed after it was "
+                            + migration.getPath().getFileName() + " (version "
+                            + migration.getVersion() + "). The file changed after it was "
                             + "applied; add a new V<n>__*.sql migration instead of "
                             + "editing an applied one.");
                 }
                 continue;
             }
-            logger.info("Applying {} — {}", migration.path().getFileName(),
-                    migration.description());
+            logger.info("Applying {} — {}", migration.getPath().getFileName(),
+                    migration.getDescription());
             apply(migration);
-            appliedNow.add(migration.version());
+            appliedNow.add(migration.getVersion());
         }
 
         int alreadyApplied = migrations.size() - appliedNow.size() - (baselined ? 1 : 0);
@@ -147,7 +203,11 @@ public final class SchemaMigrator {
 
     /** Reads and validates the migration files without touching the database. */
     public List<Path> discoverFiles() {
-        return discover().stream().map(Migration::path).toList();
+        List<Path> paths = new ArrayList<>();
+        for (Migration migration : discover()) {
+            paths.add(migration.getPath());
+        }
+        return paths;
     }
 
     private List<Migration> discover() {
@@ -157,7 +217,10 @@ public final class SchemaMigrator {
         }
         List<Migration> migrations = new ArrayList<>();
         try (Stream<Path> files = Files.list(migrationsDir)) {
-            for (Path file : files.filter(Files::isRegularFile).toList()) {
+            for (Path file : files.toList()) {
+                if (!Files.isRegularFile(file)) {
+                    continue;
+                }
                 String name = file.getFileName().toString();
                 Matcher matcher = FILE_NAME.matcher(name);
                 if (!matcher.matches()) {
@@ -176,15 +239,15 @@ public final class SchemaMigrator {
         } catch (IOException e) {
             throw new UncheckedIOException("Could not list " + migrationsDir, e);
         }
-        migrations.sort(Comparator.comparingInt(Migration::version));
+        migrations.sort((a, b) -> Integer.compare(a.getVersion(), b.getVersion()));
         if (migrations.isEmpty()) {
             throw new IllegalStateException("No migration files found in "
                     + migrationsDir.toAbsolutePath());
         }
         for (int i = 1; i < migrations.size(); i++) {
-            if (migrations.get(i - 1).version() == migrations.get(i).version()) {
+            if (migrations.get(i - 1).getVersion() == migrations.get(i).getVersion()) {
                 throw new IllegalStateException("Duplicate migration version V"
-                        + migrations.get(i).version());
+                        + migrations.get(i).getVersion());
             }
         }
         return migrations;
@@ -218,13 +281,13 @@ public final class SchemaMigrator {
     private void apply(Migration migration) {
         database.inTransaction(connection -> {
             try (Statement statement = connection.createStatement()) {
-                statement.execute(migration.sql());
+                statement.execute(migration.getSql());
             }
             try (PreparedStatement statement =
                          connection.prepareStatement(INSERT_MIGRATION_SQL)) {
-                statement.setInt(1, migration.version());
-                statement.setString(2, migration.description());
-                statement.setString(3, migration.checksum());
+                statement.setInt(1, migration.getVersion());
+                statement.setString(2, migration.getDescription());
+                statement.setString(3, migration.getChecksum());
                 statement.executeUpdate();
             }
             return null;
@@ -235,9 +298,9 @@ public final class SchemaMigrator {
         database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(INSERT_MIGRATION_SQL)) {
-                statement.setInt(1, migration.version());
-                statement.setString(2, migration.description());
-                statement.setString(3, migration.checksum());
+                statement.setInt(1, migration.getVersion());
+                statement.setString(2, migration.getDescription());
+                statement.setString(3, migration.getChecksum());
                 statement.executeUpdate();
             }
             return null;
@@ -250,7 +313,7 @@ public final class SchemaMigrator {
      */
     private boolean schemaAlreadyPresent(Migration baseline) {
         List<String> tables = new ArrayList<>();
-        Matcher matcher = CREATE_TABLE.matcher(baseline.sql());
+        Matcher matcher = CREATE_TABLE.matcher(baseline.getSql());
         while (matcher.find()) {
             tables.add(matcher.group(1).toLowerCase());
         }
@@ -300,23 +363,21 @@ public final class SchemaMigrator {
         boolean baseline = false;
         Path dir = DEFAULT_MIGRATIONS_DIR;
         for (int i = 0; i < args.length; i++) {
-            switch (args[i]) {
-                case "--baseline" -> baseline = true;
-                case "--dir" -> {
-                    if (i + 1 >= args.length) {
-                        logger.error("--dir needs a path");
-                        System.exit(2);
-                    }
-                    dir = Path.of(args[++i]);
-                }
-                case "--help", "-h" -> {
-                    System.out.println("Usage: SchemaMigrator [--baseline] [--dir PATH]");
-                    return;
-                }
-                default -> {
-                    logger.error("Unknown argument: {}", args[i]);
+            String arg = args[i];
+            if (arg.equals("--baseline")) {
+                baseline = true;
+            } else if (arg.equals("--dir")) {
+                if (i + 1 >= args.length) {
+                    logger.error("--dir needs a path");
                     System.exit(2);
                 }
+                dir = Path.of(args[++i]);
+            } else if (arg.equals("--help") || arg.equals("-h")) {
+                System.out.println("Usage: SchemaMigrator [--baseline] [--dir PATH]");
+                return;
+            } else {
+                logger.error("Unknown argument: {}", arg);
+                System.exit(2);
             }
         }
 
@@ -325,10 +386,9 @@ public final class SchemaMigrator {
             SchemaMigrator migrator = new SchemaMigrator(new Database(config), dir);
             Result result = migrator.migrate(baseline);
             logger.info("Migrations applied={} alreadyApplied={} baselined={}",
-                    result.applied(), result.alreadyApplied(), result.baselined());
+                    result.getApplied(), result.getAlreadyApplied(), result.isBaselined());
         } catch (RuntimeException e) {
             logger.error("Migration failed: {}", e.getMessage());
-            logger.debug("Migration failure detail", e);
             System.exit(1);
         }
     }

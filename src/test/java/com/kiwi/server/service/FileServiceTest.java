@@ -60,8 +60,8 @@ class FileServiceTest {
 
         FileDownload download = fileService.open(stored.getFileId());
 
-        assertEquals(original.length, download.size());
-        assertArrayEquals(original, Files.readAllBytes(download.path()));
+        assertEquals(original.length, download.getSize());
+        assertArrayEquals(original, Files.readAllBytes(download.getPath()));
     }
 
     @Test

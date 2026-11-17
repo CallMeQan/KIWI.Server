@@ -1,9 +1,7 @@
 package com.kiwi.server.http;
 
 import com.google.gson.JsonParseException;
-import com.kiwi.server.auth.AuthFilter;
-import com.kiwi.server.dto.ApiResponse;
-import com.kiwi.server.exception.GlobalExceptionHandler;
+import com.kiwi.server.dto.response.ApiResponse;
 import com.kiwi.server.exception.MethodNotAllowedException;
 import com.kiwi.server.exception.PayloadTooLargeException;
 import com.kiwi.server.exception.UnauthorizedException;
@@ -35,15 +33,12 @@ public abstract class BaseServlet extends HttpServlet {
             throws IOException {
         String method = req.getMethod();
         String uri = req.getRequestURI();
-        logger.debug("Handling {} {}", method, uri);
         try {
             handleRequest(req, res);
-            logger.debug("Completed {} {} status={}", method, uri, res.getStatus());
         } catch (JsonParseException e) {
             logger.info("Malformed JSON for {} {}", method, uri);
             GlobalExceptionHandler.write(res, new ValidationException("Malformed JSON body", e));
         } catch (Exception e) {
-            logger.debug("Request failed {} {}: {}", method, uri, e.getClass().getSimpleName());
             GlobalExceptionHandler.write(res, e);
         }
     }
@@ -99,8 +94,8 @@ public abstract class BaseServlet extends HttpServlet {
      */
     protected static long requireUserId(HttpServletRequest req) {
         Object value = req.getAttribute(AuthFilter.ATTRIBUTE_USER_ID);
-        if (value instanceof Number number) {
-            return number.longValue();
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
         }
         throw new UnauthorizedException("Authentication required");
     }

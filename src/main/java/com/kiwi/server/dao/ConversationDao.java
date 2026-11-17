@@ -1,5 +1,6 @@
 package com.kiwi.server.dao;
 
+import com.kiwi.server.model.MemberRole;
 import com.kiwi.server.model.Conversation;
 import com.kiwi.server.model.ConversationMember;
 import com.kiwi.server.model.DirectConversation;
@@ -25,7 +26,7 @@ public interface ConversationDao {
      */
     boolean lockConversation(long conversationId);
 
-    boolean addMember(long conversationId, long userId, String role,
+    boolean addMember(long conversationId, long userId, MemberRole role,
                       long historyFloorMsgId);
 
     long bumpEpoch(long conversationId);

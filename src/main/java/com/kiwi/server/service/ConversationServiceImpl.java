@@ -1,5 +1,6 @@
 package com.kiwi.server.service;
 
+import com.kiwi.server.model.MemberRole;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
 import com.kiwi.server.dao.GroupInviteCodeDao;
@@ -17,7 +18,6 @@ import com.kiwi.server.model.User;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,11 +34,11 @@ public final class ConversationServiceImpl implements ConversationService {
     public ConversationServiceImpl(Database database, ConversationDao conversationDao,
                                    UserDao userDao, GroupInviteCodeDao inviteCodeDao,
                                    ConversationEventPublisher eventPublisher) {
-        this.database = Objects.requireNonNull(database, "database");
-        this.conversationDao = Objects.requireNonNull(conversationDao, "conversationDao");
-        this.userDao = Objects.requireNonNull(userDao, "userDao");
-        this.inviteCodeDao = Objects.requireNonNull(inviteCodeDao, "inviteCodeDao");
-        this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher");
+        this.database = database;
+        this.conversationDao = conversationDao;
+        this.userDao = userDao;
+        this.inviteCodeDao = inviteCodeDao;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -52,8 +52,6 @@ public final class ConversationServiceImpl implements ConversationService {
 
         long low = Math.min(callerId, peerId);
         long high = Math.max(callerId, peerId);
-        logger.debug("Creating direct conversation callerId={} peerId={}",
-                callerId, peerId);
 
         ConversationDetails details = database.inTransaction(connection -> {
             User lowUser = userDao.lockById(low).orElse(null);
@@ -65,16 +63,16 @@ public final class ConversationServiceImpl implements ConversationService {
                     .orElse(null);
             if (existing != null) {
                 return details(existing, List.of(low, high),
-                        ConversationMember.ROLE_MEMBER);
+                        MemberRole.MEMBER);
             }
 
             DirectConversation conversation = conversationDao.insertDirect(low, high);
             conversationDao.addMember(conversation.getConversationId(), low,
-                    ConversationMember.ROLE_MEMBER, 0L);
+                    MemberRole.MEMBER, 0L);
             conversationDao.addMember(conversation.getConversationId(), high,
-                    ConversationMember.ROLE_MEMBER, 0L);
+                    MemberRole.MEMBER, 0L);
             return details(conversation, List.of(low, high),
-                    ConversationMember.ROLE_MEMBER);
+                    MemberRole.MEMBER);
         });
         publishChanged(details, "CREATED");
         return details;
@@ -83,15 +81,14 @@ public final class ConversationServiceImpl implements ConversationService {
     @Override
     public ConversationDetails createGroup(long callerId, String encryptedMeta) {
         String meta = requireMeta(encryptedMeta);
-        logger.debug("Creating group conversation callerId={}", callerId);
 
         ConversationDetails details = database.inTransaction(connection -> {
             requireActive(userDao.lockById(callerId).orElse(null));
             GroupConversation conversation = conversationDao.insertGroup(meta);
             conversationDao.addMember(conversation.getConversationId(), callerId,
-                    ConversationMember.ROLE_OWNER, 0L);
+                    MemberRole.OWNER, 0L);
             return details(conversation, List.of(callerId),
-                    ConversationMember.ROLE_OWNER);
+                    MemberRole.OWNER);
         });
         publishChanged(details, "CREATED");
         return details;
@@ -99,7 +96,6 @@ public final class ConversationServiceImpl implements ConversationService {
 
     @Override
     public List<ConversationDetails> list(long callerId) {
-        logger.debug("Listing conversations callerId={}", callerId);
         List<Conversation> conversations = conversationDao.findByUserId(callerId);
         List<ConversationDetails> result = new ArrayList<>(conversations.size());
         for (Conversation conversation : conversations) {
@@ -119,8 +115,6 @@ public final class ConversationServiceImpl implements ConversationService {
 
     @Override
     public ConversationDetails get(long callerId, long conversationId) {
-        logger.debug("Getting conversation callerId={} conversationId={}",
-                callerId, conversationId);
         Conversation conversation = conversationDao.findById(conversationId)
                 .orElseThrow(() -> new NotFoundException("Conversation not found"));
         ConversationMember member = conversationDao.findMember(conversationId, callerId)
@@ -133,8 +127,6 @@ public final class ConversationServiceImpl implements ConversationService {
     public ConversationDetails updateMeta(long callerId, long conversationId,
                                           String encryptedMeta) {
         String meta = requireMeta(encryptedMeta);
-        logger.debug("Updating conversation metadata callerId={} conversationId={}",
-                callerId, conversationId);
 
         ConversationDetails details = database.inTransaction(connection -> {
             Conversation conversation = requireLockedConversation(conversationId);
@@ -164,8 +156,6 @@ public final class ConversationServiceImpl implements ConversationService {
         if (newMemberId <= 0) {
             throw new ValidationException("userId must be positive");
         }
-        logger.debug("Adding group member callerId={} conversationId={} userId={}",
-                callerId, conversationId, newMemberId);
 
         ConversationDetails details = database.inTransaction(connection -> {
             Conversation conversation = requireLockedConversation(conversationId);
@@ -182,7 +172,7 @@ public final class ConversationServiceImpl implements ConversationService {
                     .filter(candidate -> !candidate.isDeleted())
                     .orElseThrow(() -> new NotFoundException("User not found"));
             boolean added = conversationDao.addMember(conversationId, target.getId(),
-                    ConversationMember.ROLE_MEMBER, conversation.getLastMsgId());
+                    MemberRole.MEMBER, conversation.getLastMsgId());
             if (!added) {
                 throw new ConflictException("Already a member");
             }
@@ -200,8 +190,6 @@ public final class ConversationServiceImpl implements ConversationService {
 
     @Override
     public boolean leave(long callerId, long conversationId) {
-        logger.debug("Leaving conversation callerId={} conversationId={}",
-                callerId, conversationId);
 
         LeaveState state = database.inTransaction(connection -> {
             Conversation conversation = requireLockedConversation(conversationId);
@@ -227,18 +215,39 @@ public final class ConversationServiceImpl implements ConversationService {
                     epoch, false);
         });
 
-        if (state.deleted()) {
-            eventPublisher.conversationDeleted(conversationId, state.memberIds());
+        if (state.isDeleted()) {
+            eventPublisher.conversationDeleted(conversationId, state.getMemberIds());
         } else {
-            eventPublisher.conversationChanged(conversationId, state.memberIds(),
-                    "MEMBER_LEFT", state.epoch(), callerId);
+            eventPublisher.conversationChanged(conversationId, state.getMemberIds(),
+                    "MEMBER_LEFT", state.getEpoch(), callerId);
             eventPublisher.conversationRemoved(conversationId, callerId, "LEFT",
-                    state.epoch());
+                    state.getEpoch());
         }
-        return state.deleted();
+        return state.isDeleted();
     }
 
-    private record LeaveState(List<Long> memberIds, long epoch, boolean deleted) {
+    private static final class LeaveState {
+        private final List<Long> memberIds;
+        private final long epoch;
+        private final boolean deleted;
+
+        public LeaveState(List<Long> memberIds, long epoch, boolean deleted) {
+            this.memberIds = memberIds;
+            this.epoch = epoch;
+            this.deleted = deleted;
+        }
+
+        public List<Long> getMemberIds() {
+            return memberIds;
+        }
+
+        public long getEpoch() {
+            return epoch;
+        }
+
+        public boolean isDeleted() {
+            return deleted;
+        }
     }
 
     @Override
@@ -246,8 +255,6 @@ public final class ConversationServiceImpl implements ConversationService {
         if (targetUserId <= 0) {
             throw new ValidationException("userId must be positive");
         }
-        logger.debug("Kicking member callerId={} conversationId={} targetUserId={}",
-                callerId, conversationId, targetUserId);
 
         KickResult result = database.inTransaction(connection -> {
             Conversation conversation = requireLockedConversation(conversationId);
@@ -275,17 +282,15 @@ public final class ConversationServiceImpl implements ConversationService {
                     conversationDao.findMemberIds(conversationId), epoch, targetUserId);
         });
 
-        eventPublisher.conversationChanged(conversationId, result.memberIds(),
-                "MEMBER_KICKED", result.epoch(), targetUserId);
+        eventPublisher.conversationChanged(conversationId, result.getMemberIds(),
+                "MEMBER_KICKED", result.getEpoch(), targetUserId);
         eventPublisher.conversationRemoved(conversationId, targetUserId, "KICKED",
-                result.epoch());
+                result.getEpoch());
         return result;
     }
 
     @Override
     public void deleteGroup(long callerId, long conversationId) {
-        logger.debug("Deleting group callerId={} conversationId={}",
-                callerId, conversationId);
 
         List<Long> formerMembers = database.inTransaction(connection -> {
             Conversation conversation = requireLockedConversation(conversationId);
@@ -327,7 +332,7 @@ public final class ConversationServiceImpl implements ConversationService {
     }
 
     private static ConversationDetails details(Conversation conversation,
-                                               List<Long> memberIds, String role) {
+                                               List<Long> memberIds, MemberRole role) {
         return new ConversationDetails(conversation, memberIds, role);
     }
 

@@ -54,6 +54,5 @@ These are code constants, not environment variables.
 
 ## Related docs
 
-- [Deployment](deployment.md) for running the server and container.
 - [Database](database.md) for migration behavior.
 - [Security](security.md) for authentication decisions.

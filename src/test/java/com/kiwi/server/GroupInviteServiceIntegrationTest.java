@@ -1,5 +1,6 @@
 package com.kiwi.server;
 
+import com.kiwi.server.model.MemberRole;
 import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
@@ -11,10 +12,10 @@ import com.kiwi.server.dao.UserDaoImpl;
 import com.kiwi.server.exception.ForbiddenException;
 import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.exception.ValidationException;
-import com.kiwi.server.invite.GroupInviteService;
-import com.kiwi.server.invite.GroupInviteServiceImpl;
-import com.kiwi.server.invite.InviteCodeGenerator;
-import com.kiwi.server.invite.IssuedInvite;
+import com.kiwi.server.service.invite.GroupInviteService;
+import com.kiwi.server.service.invite.GroupInviteServiceImpl;
+import com.kiwi.server.service.invite.InviteCodeGenerator;
+import com.kiwi.server.service.invite.IssuedInvite;
 import com.kiwi.server.model.ConversationDetails;
 import com.kiwi.server.model.ConversationMember;
 import com.kiwi.server.model.DirectConversation;
@@ -120,18 +121,18 @@ class GroupInviteServiceIntegrationTest {
         long groupId = createGroup(aliceId);
         IssuedInvite first = service.mint(aliceId, groupId, 60L);
 
-        assertEquals(12, first.code().length());
-        assertTrue(first.expiresAt().isAfter(Instant.now().plusSeconds(3_500)));
-        assertTrue(inviteDao.findActiveByHash(hash(first.code())).isPresent());
+        assertEquals(12, first.getCode().length());
+        assertTrue(first.getExpiresAt().isAfter(Instant.now().plusSeconds(3_500)));
+        assertTrue(inviteDao.findActiveByHash(hash(first.getCode())).isPresent());
 
         IssuedInvite second = service.mint(aliceId, groupId, null);
-        assertTrue(inviteDao.findActiveByHash(hash(first.code())).isEmpty());
-        assertTrue(inviteDao.findActiveByHash(hash(second.code())).isPresent());
-        assertTrue(second.expiresAt().isAfter(Instant.now().plusSeconds(23 * 3_600)));
+        assertTrue(inviteDao.findActiveByHash(hash(first.getCode())).isEmpty());
+        assertTrue(inviteDao.findActiveByHash(hash(second.getCode())).isPresent());
+        assertTrue(second.getExpiresAt().isAfter(Instant.now().plusSeconds(23 * 3_600)));
 
         service.revoke(aliceId, groupId);
         service.revoke(aliceId, groupId);
-        assertTrue(inviteDao.findActiveByHash(hash(second.code())).isEmpty());
+        assertTrue(inviteDao.findActiveByHash(hash(second.getCode())).isEmpty());
         assertTrue(publisher.events.isEmpty(), "mint and revoke publish no events");
     }
 
@@ -151,7 +152,7 @@ class GroupInviteServiceIntegrationTest {
     void expiredUnrevokedCodeDoesNotBlockANewMint() {
         long groupId = createGroup(aliceId);
         IssuedInvite old = service.mint(aliceId, groupId, 1L);
-        expireCode(old.inviteId());
+        expireCode(old.getInviteId());
         assertNotNull(service.mint(aliceId, groupId, null));
     }
 
@@ -161,7 +162,7 @@ class GroupInviteServiceIntegrationTest {
         conversationDao.advanceLastMsgId(groupId, 42L);
         IssuedInvite issued = service.mint(aliceId, groupId, null);
 
-        ConversationDetails details = service.join(bobId, issued.code());
+        ConversationDetails details = service.join(bobId, issued.getCode());
 
         assertEquals(1L, details.getConversation().getEpoch());
         assertTrue(details.getMemberIds().containsAll(List.of(aliceId, bobId)));
@@ -177,18 +178,18 @@ class GroupInviteServiceIntegrationTest {
         long groupId = createGroup(aliceId);
         IssuedInvite issued = service.mint(aliceId, groupId, null);
 
-        assertEquals(1L, service.join(bobId, issued.code())
+        assertEquals(1L, service.join(bobId, issued.getCode())
                 .getConversation().getEpoch());
-        assertEquals(2L, service.join(charlieId, issued.code())
+        assertEquals(2L, service.join(charlieId, issued.getCode())
                 .getConversation().getEpoch());
 
         int events = publisher.events.size();
-        ConversationDetails again = service.join(bobId, issued.code());
+        ConversationDetails again = service.join(bobId, issued.getCode());
         assertEquals(2L, again.getConversation().getEpoch());
         assertEquals(events, publisher.events.size());
 
         service.revoke(aliceId, groupId);
-        assertEquals(2L, service.join(bobId, issued.code())
+        assertEquals(2L, service.join(bobId, issued.getCode())
                 .getConversation().getEpoch(), "existing member D8 exception");
     }
 
@@ -197,12 +198,12 @@ class GroupInviteServiceIntegrationTest {
         long groupId = createGroup(aliceId);
 
         IssuedInvite expired = service.mint(aliceId, groupId, 1L);
-        expireCode(expired.inviteId());
-        assertThrows(NotFoundException.class, () -> service.join(bobId, expired.code()));
+        expireCode(expired.getInviteId());
+        assertThrows(NotFoundException.class, () -> service.join(bobId, expired.getCode()));
 
         IssuedInvite revoked = service.mint(aliceId, groupId, null);
         service.revoke(aliceId, groupId);
-        assertThrows(NotFoundException.class, () -> service.join(bobId, revoked.code()));
+        assertThrows(NotFoundException.class, () -> service.join(bobId, revoked.getCode()));
 
         assertThrows(NotFoundException.class,
                 () -> service.join(bobId, "ZZZZZZZZZZZZ"));
@@ -218,11 +219,11 @@ class GroupInviteServiceIntegrationTest {
             CountDownLatch start = new CountDownLatch(1);
             Future<ConversationDetails> bob = pool.submit(() -> {
                 start.await(5, TimeUnit.SECONDS);
-                return service.join(bobId, issued.code());
+                return service.join(bobId, issued.getCode());
             });
             Future<ConversationDetails> charlie = pool.submit(() -> {
                 start.await(5, TimeUnit.SECONDS);
-                return service.join(charlieId, issued.code());
+                return service.join(charlieId, issued.getCode());
             });
             start.countDown();
             bob.get(10, TimeUnit.SECONDS);
@@ -243,19 +244,19 @@ class GroupInviteServiceIntegrationTest {
         GroupInviteService racing = new GroupInviteServiceImpl(database,
                 conversationDao, racingDao, publisher);
 
-        assertThrows(NotFoundException.class, () -> racing.join(bobId, issued.code()));
+        assertThrows(NotFoundException.class, () -> racing.join(bobId, issued.getCode()));
     }
 
     @Test
     void kickRevokesTheActiveCode() {
         long groupId = createGroup(aliceId);
         IssuedInvite issued = service.mint(aliceId, groupId, null);
-        service.join(bobId, issued.code());
+        service.join(bobId, issued.getCode());
 
         conversationService.kick(aliceId, groupId, bobId);
 
-        assertTrue(inviteDao.findActiveByHash(hash(issued.code())).isEmpty());
-        assertThrows(NotFoundException.class, () -> service.join(bobId, issued.code()));
+        assertTrue(inviteDao.findActiveByHash(hash(issued.getCode())).isEmpty());
+        assertThrows(NotFoundException.class, () -> service.join(bobId, issued.getCode()));
     }
 
     @Test
@@ -266,13 +267,13 @@ class GroupInviteServiceIntegrationTest {
         assertThrows(NotFoundException.class,
                 () -> conversationService.kick(aliceId, groupId, charlieId));
 
-        assertTrue(inviteDao.findActiveByHash(hash(issued.code())).isPresent());
+        assertTrue(inviteDao.findActiveByHash(hash(issued.getCode())).isPresent());
     }
 
     private long createGroup(long ownerId) {
         GroupConversation conversation = conversationDao.insertGroup("group-meta");
         conversationDao.addMember(conversation.getConversationId(), ownerId,
-                ConversationMember.ROLE_OWNER, 0L);
+                MemberRole.OWNER, 0L);
         conversationIds.add(conversation.getConversationId());
         return conversation.getConversationId();
     }
@@ -282,9 +283,9 @@ class GroupInviteServiceIntegrationTest {
         long high = Math.max(lowUserId, highUserId);
         DirectConversation conversation = conversationDao.insertDirect(low, high);
         conversationDao.addMember(conversation.getConversationId(), low,
-                ConversationMember.ROLE_MEMBER, 0L);
+                MemberRole.MEMBER, 0L);
         conversationDao.addMember(conversation.getConversationId(), high,
-                ConversationMember.ROLE_MEMBER, 0L);
+                MemberRole.MEMBER, 0L);
         conversationIds.add(conversation.getConversationId());
         return conversation.getConversationId();
     }

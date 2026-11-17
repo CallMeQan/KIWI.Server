@@ -10,13 +10,10 @@ private keys, or decrypted file contents.
 | I need to... | Read |
 |---|---|
 | Understand the system | [Architecture](architecture.md) |
-| Run it locally | [Deployment](deployment.md) |
 | Know every environment variable | [Configuration](configuration.md) |
 | Integrate a client | [HTTP API](api/README.md), [WebSocket](websocket.md) |
-| Operate or troubleshoot it | [Runbook](runbook.md) |
 | Understand the schema | [Database](database.md) |
 | Review security claims | [Security](security.md) |
-| Contribute code | [Development](development.md), [Testing](testing.md) |
 | See the full feature list | [Feature catalog](features/README.md) |
 
 ## What the server does
@@ -66,11 +63,8 @@ docker compose up --build -d
 curl.exe -i http://localhost:8080/api/health
 ```
 
-See [Deployment](deployment.md) for standalone image usage, volumes, and
 shutdown behavior.
 
 ## Source of truth
 
-The current code and migrations define behavior. `expected_flow.md` and
-`docs/superpowers/` describe the design and rebuild plan that produced the
-current implementation; treat them as historical design material.
+The current code and migrations define behavior.

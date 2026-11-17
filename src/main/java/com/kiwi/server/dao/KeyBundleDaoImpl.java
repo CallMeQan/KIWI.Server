@@ -8,13 +8,9 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
-import java.util.Objects;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public final class KeyBundleDaoImpl implements KeyBundleDao {
-    private static final Logger logger = LoggerFactory.getLogger(KeyBundleDaoImpl.class);
     private static final String UPSERT_SQL =
             "INSERT INTO key_bundles "
                     + "(user_id, encryption_public_key, identity_signing_public_key) "
@@ -35,13 +31,11 @@ public final class KeyBundleDaoImpl implements KeyBundleDao {
     private final Database database;
 
     public KeyBundleDaoImpl(Database database) {
-        this.database = Objects.requireNonNull(database, "database");
+        this.database = database;
     }
 
     @Override
     public KeyBundle upsert(KeyBundle bundle) {
-        Objects.requireNonNull(bundle, "bundle");
-        logger.debug("Upserting key bundle userId={}", bundle.getUserId());
         return database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(UPSERT_SQL)) {
                 statement.setLong(1, bundle.getUserId());
@@ -59,7 +53,6 @@ public final class KeyBundleDaoImpl implements KeyBundleDao {
 
     @Override
     public Optional<KeyBundle> findByUserId(long userId) {
-        logger.debug("Finding key bundle userId={}", userId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_BY_USER_ID_SQL)) {

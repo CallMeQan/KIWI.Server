@@ -59,6 +59,13 @@ tasks.withType(JavaCompile).configureEach {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // Print the real exception message and cause in the log, so a failing CI run is readable.
+    testLogging {
+        events 'failed'
+        exceptionFormat = 'full'
+        showCauses = true
+        showStackTraces = false
+    }
 }
 
 // Apply versioned SQL migrations from db/migration with plain JDBC.

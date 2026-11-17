@@ -1,7 +1,6 @@
 package com.kiwi.server.ws;
 
-import com.kiwi.server.auth.AuthSessionListener;
-import com.kiwi.server.dto.WsEnvelope;
+import com.kiwi.server.service.auth.AuthSessionListener;
 import com.kiwi.server.model.Message;
 import com.kiwi.server.service.ConversationEventPublisher;
 import com.kiwi.server.service.MessageEventPublisher;
@@ -20,8 +19,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Tracks live sockets and fans out best-effort realtime events. No payload is
@@ -29,7 +26,6 @@ import org.slf4j.LoggerFactory;
  */
 public final class WsSessionRegistry implements MessageEventPublisher,
         ConversationEventPublisher, AuthSessionListener {
-    private static final Logger logger = LoggerFactory.getLogger(WsSessionRegistry.class);
     private static final int POLICY_VIOLATION = 1008;
 
     private final ConcurrentHashMap<Long, Set<WsSession>> byUser =
@@ -49,12 +45,10 @@ public final class WsSessionRegistry implements MessageEventPublisher,
         bySessionId.computeIfAbsent(session.sessionId(),
                 ignored -> ConcurrentHashMap.newKeySet()).add(session);
         scheduleExpiry(session);
-        logger.debug("WebSocket registered userId={}", session.userId());
     }
 
     public void unregister(WsSession session) {
         remove(session);
-        logger.debug("WebSocket unregistered userId={}", session.userId());
     }
 
     private void remove(WsSession session) {
@@ -145,7 +139,6 @@ public final class WsSessionRegistry implements MessageEventPublisher,
         for (WsSession session : new ArrayList<>(sessions)) {
             remove(session);
             session.close(statusCode, "Session ended");
-            logger.debug("Closed WebSocket userId={}", session.userId());
         }
     }
 
@@ -182,8 +175,6 @@ public final class WsSessionRegistry implements MessageEventPublisher,
                     () -> {
                     },
                     failure -> {
-                        logger.debug("WebSocket send failed userId={} error={}",
-                                session.userId(), failure.getClass().getSimpleName());
                         remove(session);
                     }));
         }

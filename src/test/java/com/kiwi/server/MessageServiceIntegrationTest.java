@@ -1,5 +1,6 @@
 package com.kiwi.server;
 
+import com.kiwi.server.model.MessageType;
 import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
@@ -126,37 +127,37 @@ class MessageServiceIntegrationTest {
         SendResult third = messageService.send(bobId, command(conversationId,
                 "cipher-3", "iv-3", "TEXT", "client-3"));
 
-        assertFalse(first.duplicate());
-        assertEquals(ciphertext, first.message().getCiphertext());
-        assertEquals(iv, first.message().getIv());
-        assertEquals("TEXT", first.message().getMessageType());
-        assertNotNull(first.message().getCreatedAt());
-        assertEquals(third.message().getMessageId(),
+        assertFalse(first.isDuplicate());
+        assertEquals(ciphertext, first.getMessage().getCiphertext());
+        assertEquals(iv, first.getMessage().getIv());
+        assertEquals(MessageType.TEXT, first.getMessage().getMessageType());
+        assertNotNull(first.getMessage().getCreatedAt());
+        assertEquals(third.getMessage().getMessageId(),
                 conversationDao.findById(conversationId).orElseThrow().getLastMsgId());
 
         MessagePage page = fetchAndAdvance(bobId, conversationId, null, 100);
-        assertEquals(3, page.messages().size());
-        assertEquals(ciphertext, page.messages().get(0).getCiphertext());
-        assertEquals(iv, page.messages().get(0).getIv());
-        assertEquals(second.message().getMessageId(),
-                page.messages().get(1).getMessageId());
+        assertEquals(3, page.getMessages().size());
+        assertEquals(ciphertext, page.getMessages().get(0).getCiphertext());
+        assertEquals(iv, page.getMessages().get(0).getIv());
+        assertEquals(second.getMessage().getMessageId(),
+                page.getMessages().get(1).getMessageId());
         assertFalse(page.hasMore());
-        assertEquals(third.message().getMessageId(), page.nextCursor());
+        assertEquals(third.getMessage().getMessageId(), page.getNextCursor());
 
-        MessagePage again = fetchAndAdvance(bobId, conversationId, page.nextCursor(), 100);
-        assertTrue(again.messages().isEmpty());
-        assertEquals(page.nextCursor(), again.nextCursor());
+        MessagePage again = fetchAndAdvance(bobId, conversationId, page.getNextCursor(), 100);
+        assertTrue(again.getMessages().isEmpty());
+        assertEquals(page.getNextCursor(), again.getNextCursor());
 
         MessagePage alicePage = fetchAndAdvance(aliceId, conversationId, null, 100);
-        assertEquals(3, alicePage.messages().size());
+        assertEquals(3, alicePage.getMessages().size());
 
         SendResult duplicate = messageService.send(aliceId, command(conversationId,
                 "different ciphertext", "different-iv", "TEXT", "client-1"));
-        assertTrue(duplicate.duplicate());
-        assertEquals(first.message().getMessageId(), duplicate.message().getMessageId());
-        assertEquals(ciphertext, duplicate.message().getCiphertext());
+        assertTrue(duplicate.isDuplicate());
+        assertEquals(first.getMessage().getMessageId(), duplicate.getMessage().getMessageId());
+        assertEquals(ciphertext, duplicate.getMessage().getCiphertext());
         assertEquals(3L, countMessages(conversationId));
-        assertEquals(third.message().getMessageId(),
+        assertEquals(third.getMessage().getMessageId(),
                 conversationDao.findById(conversationId).orElseThrow().getLastMsgId());
         assertEquals(3, publisher.messages().size());
     }
@@ -170,12 +171,12 @@ class MessageServiceIntegrationTest {
         }
 
         MessagePage first = fetchAndAdvance(bobId, conversationId, null, 100);
-        assertEquals(100, first.messages().size());
+        assertEquals(100, first.getMessages().size());
         assertEquals(100L, countMessages(conversationId));
         assertFalse(first.hasMore());
 
-        MessagePage second = fetchAndAdvance(bobId, conversationId, first.nextCursor(), 100);
-        assertTrue(second.messages().isEmpty());
+        MessagePage second = fetchAndAdvance(bobId, conversationId, first.getNextCursor(), 100);
+        assertTrue(second.getMessages().isEmpty());
     }
 
     @Test
@@ -190,11 +191,11 @@ class MessageServiceIntegrationTest {
         }
 
         MessagePage bobPage = fetchAndAdvance(bobId, conversationId, null, 100);
-        assertEquals(5, bobPage.messages().size());
+        assertEquals(5, bobPage.getMessages().size());
         assertEquals(5, fetchAndAdvance(charlieId, conversationId, null, 100)
-                .messages().size());
-        assertTrue(fetchAndAdvance(bobId, conversationId, bobPage.nextCursor(), 100)
-                .messages().isEmpty());
+                .getMessages().size());
+        assertTrue(fetchAndAdvance(bobId, conversationId, bobPage.getNextCursor(), 100)
+                .getMessages().isEmpty());
     }
 
     @Test
@@ -207,16 +208,16 @@ class MessageServiceIntegrationTest {
         conversationService.addMember(aliceId, conversationId, bobId);
 
         MessagePage before = fetchAndAdvance(bobId, conversationId, 0L, 100);
-        assertTrue(before.messages().isEmpty());
+        assertTrue(before.getMessages().isEmpty());
 
         messageService.send(aliceId, command(conversationId, "after", "iv-after",
                 "TEXT", "after", 0L, null));
         MessagePage after = fetchAndAdvance(bobId, conversationId, null, 100);
-        assertEquals(1, after.messages().size());
-        assertEquals("after", after.messages().get(0).getCiphertext());
+        assertEquals(1, after.getMessages().size());
+        assertEquals("after", after.getMessages().get(0).getCiphertext());
 
         assertEquals(4, fetchAndAdvance(aliceId, conversationId, null, 100)
-                .messages().size());
+                .getMessages().size());
     }
 
     @Test
@@ -251,21 +252,21 @@ class MessageServiceIntegrationTest {
             SendResult result = messageService.send(aliceId, command(conversationId,
                     "page-" + i, "iv-" + i, "TEXT", "page-" + i));
             if (i == 0) {
-                firstId = result.message().getMessageId();
+                firstId = result.getMessage().getMessageId();
             }
         }
 
         MessagePage firstPage = fetchAndAdvance(bobId, conversationId, null, 2);
-        assertEquals(2, firstPage.messages().size());
+        assertEquals(2, firstPage.getMessages().size());
         assertTrue(firstPage.hasMore());
 
         MessagePage secondPage = fetchAndAdvance(bobId, conversationId,
-                firstPage.nextCursor(), 2);
-        assertEquals(2, secondPage.messages().size());
+                firstPage.getNextCursor(), 2);
+        assertEquals(2, secondPage.getMessages().size());
 
         MessagePage history = messageService.fetch(bobId, conversationId, 0L, 100);
-        assertEquals(5, history.messages().size());
-        assertTrue(history.messages().get(0).getMessageId() >= firstId);
+        assertEquals(5, history.getMessages().size());
+        assertTrue(history.getMessages().get(0).getMessageId() >= firstId);
     }
 
     @Test
@@ -273,9 +274,9 @@ class MessageServiceIntegrationTest {
         long conversationId = createDirect();
         SendResult result = messageService.send(aliceId, command(conversationId,
                 "cipher", "iv", "TEXT", "sender-check"));
-        assertEquals(aliceId, result.message().getSenderId());
+        assertEquals(aliceId, result.getMessage().getSenderId());
         assertEquals(aliceId, messageService.fetch(bobId, conversationId, 0L, 100)
-                .messages().get(0).getSenderId());
+                .getMessages().get(0).getSenderId());
     }
 
     @Test
@@ -284,15 +285,15 @@ class MessageServiceIntegrationTest {
         assertEquals(0L, conversationDao.findById(conversationId).orElseThrow().getEpoch());
         assertFalse(messageService.send(aliceId,
                 command(conversationId, "epoch-0", "iv", "TEXT", "epoch-0", 0L, null))
-                .duplicate());
+                .isDuplicate());
 
         conversationDao.bumpEpoch(conversationId);
         assertFalse(messageService.send(aliceId,
                 command(conversationId, "epoch-1", "iv", "TEXT", "epoch-1", 1L, null))
-                .duplicate());
+                .isDuplicate());
         assertFalse(messageService.send(aliceId,
                 command(conversationId, "epoch-stale", "iv", "TEXT", "epoch-stale", 0L, null))
-                .duplicate());
+                .isDuplicate());
     }
 
     @Test
@@ -310,7 +311,7 @@ class MessageServiceIntegrationTest {
         long conversationId = createDirect();
         SendResult result = messageService.send(aliceId,
                 command(conversationId, "direct", "iv", "TEXT", "direct", 5L, null));
-        assertEquals(null, result.message().getEpoch());
+        assertEquals(null, result.getMessage().getEpoch());
     }
 
     @Test
@@ -344,15 +345,15 @@ class MessageServiceIntegrationTest {
         SendResult retry = messageService.send(aliceId,
                 command(conversationId, "bob-package", "iv", "SENDER_KEY", "same", 0L,
                         bobId));
-        assertFalse(toBob.duplicate());
-        assertTrue(retry.duplicate());
-        assertEquals(toBob.message().getMessageId(), retry.message().getMessageId());
+        assertFalse(toBob.isDuplicate());
+        assertTrue(retry.isDuplicate());
+        assertEquals(toBob.getMessage().getMessageId(), retry.getMessage().getMessageId());
 
         SendResult toCharlie = messageService.send(aliceId,
                 command(conversationId, "charlie-package", "iv", "SENDER_KEY", "same", 0L,
                         charlieId));
-        assertFalse(toCharlie.duplicate());
-        assertTrue(toCharlie.message().getMessageId() > toBob.message().getMessageId());
+        assertFalse(toCharlie.isDuplicate());
+        assertTrue(toCharlie.getMessage().getMessageId() > toBob.getMessage().getMessageId());
         assertEquals(2L, countSenderKeyMessages(conversationId));
     }
 
@@ -364,7 +365,7 @@ class MessageServiceIntegrationTest {
         conversationService.addMember(aliceId, conversationId, bobId);
 
         var recipients = conversationDao.findMemberIdsWithHistoryFloorBelow(
-                conversationId, message.message().getMessageId());
+                conversationId, message.getMessage().getMessageId());
         assertFalse(recipients.contains(bobId),
                 "a member whose floor equals the message id must not be pushed");
         assertTrue(recipients.contains(aliceId));
@@ -432,7 +433,7 @@ class MessageServiceIntegrationTest {
     private static SendMessageCommand command(long conversationId, String ciphertext,
                                               String iv, String type, String clientId,
                                               Long epoch, Long recipientId) {
-        return new SendMessageCommand(conversationId, ciphertext, iv, type, clientId,
+        return new SendMessageCommand(conversationId, ciphertext, iv, MessageType.fromWire(type), clientId,
                 epoch, recipientId);
     }
 

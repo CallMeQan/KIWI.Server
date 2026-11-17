@@ -1,5 +1,6 @@
 package com.kiwi.server;
 
+import com.kiwi.server.model.MemberRole;
 import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
@@ -9,7 +10,7 @@ import com.kiwi.server.dao.GroupInviteCodeDaoImpl;
 import com.kiwi.server.dao.UserDao;
 import com.kiwi.server.dao.UserDaoImpl;
 import com.kiwi.server.exception.DataAccessException;
-import com.kiwi.server.invite.InviteCodeGenerator;
+import com.kiwi.server.service.invite.InviteCodeGenerator;
 import com.kiwi.server.model.ConversationMember;
 import com.kiwi.server.model.GroupConversation;
 import com.kiwi.server.model.GroupInviteCode;
@@ -166,7 +167,7 @@ class GroupInviteCodeDaoIntegrationTest {
     private long createGroup(long ownerId) {
         GroupConversation conversation = conversationDao.insertGroup("group-meta");
         conversationDao.addMember(conversation.getConversationId(), ownerId,
-                ConversationMember.ROLE_OWNER, 0L);
+                MemberRole.OWNER, 0L);
         conversationIds.add(conversation.getConversationId());
         return conversation.getConversationId();
     }

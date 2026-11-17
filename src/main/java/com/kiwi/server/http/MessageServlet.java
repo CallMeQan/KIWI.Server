@@ -1,19 +1,19 @@
 package com.kiwi.server.http;
 
-import com.kiwi.server.dto.ApiResponse;
-import com.kiwi.server.dto.MessagePageResponse;
-import com.kiwi.server.dto.SendMessageRequest;
+import com.kiwi.server.model.MessageType;
+import com.kiwi.server.dto.response.ApiResponse;
+import com.kiwi.server.dto.response.MessagePageResponse;
+import com.kiwi.server.dto.request.SendMessageRequest;
 import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.exception.ValidationException;
 import com.kiwi.server.model.MessagePage;
 import com.kiwi.server.model.SendResult;
 import com.kiwi.server.service.MessageService;
 import com.kiwi.server.service.SendMessageCommand;
-import com.kiwi.server.view.MessageViewMapper;
+import com.kiwi.server.dto.mapper.MessageViewMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,7 +33,7 @@ public final class MessageServlet extends BaseServlet {
     private final MessageService messageService;
 
     public MessageServlet(MessageService messageService) {
-        this.messageService = Objects.requireNonNull(messageService, "messageService");
+        this.messageService = messageService;
     }
 
     @Override
@@ -59,11 +59,11 @@ public final class MessageServlet extends BaseServlet {
         SendMessageRequest body = readJson(req, SendMessageRequest.class);
         SendResult result = messageService.send(senderId,
                 new SendMessageCommand(body.getConversationId(), body.getCiphertext(),
-                        body.getIv(), body.getMessageType(), body.getClientMsgId(),
+                        body.getIv(), MessageType.fromWire(body.getMessageType()), body.getClientMsgId(),
                         body.getEpoch(), body.getRecipientId()));
         logger.info("Message accepted conversationId={} messageId={} duplicate={}",
-                body.getConversationId(), result.message().getMessageId(),
-                result.duplicate());
+                body.getConversationId(), result.getMessage().getMessageId(),
+                result.isDuplicate());
         writeJson(res, 201, ApiResponse.ok(MessageViewMapper.toSendResponse(result)));
     }
 
@@ -80,8 +80,6 @@ public final class MessageServlet extends BaseServlet {
         writeJson(res, 200, ApiResponse.ok(response));
         res.getWriter().flush();
 
-        logger.debug("Fetched messages conversationId={} userId={} count={}",
-                conversationId, userId, response.getMessages().size());
     }
 
     private static long parseConversationId(String value) {

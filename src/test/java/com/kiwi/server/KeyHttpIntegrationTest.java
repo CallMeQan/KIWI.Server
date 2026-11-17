@@ -101,7 +101,7 @@ class KeyHttpIntegrationTest {
     }
 
     @Test
-    void putAndFetchCanonicalAndAliasRoutes() throws Exception {
+    void putAndFetchBundle() throws Exception {
         long userId = register();
         String token = login();
 
@@ -122,11 +122,6 @@ class KeyHttpIntegrationTest {
         assertBundle(json(canonical).getAsJsonObject("data"), userId,
                 encryption, signing, firstUpdatedAt);
 
-        HttpResponse<String> alias = get("/api/keys/" + userId, token);
-        assertEquals(200, alias.statusCode());
-        assertBundle(json(alias).getAsJsonObject("data"), userId,
-                encryption, signing, firstUpdatedAt);
-
         Thread.sleep(10L);
         HttpResponse<String> replaced = putBundle(token, "encryption-2",
                 "signing-2");
@@ -136,7 +131,7 @@ class KeyHttpIntegrationTest {
                 replacedData.get("updatedAt").getAsString());
         assertTrue(secondUpdatedAt.isAfter(firstUpdatedAt));
 
-        JsonObject fetchedReplacement = json(get("/api/keys/" + userId, token))
+        JsonObject fetchedReplacement = json(get("/api/keys/bundle/" + userId, token))
                 .getAsJsonObject("data");
         assertEquals("encryption-2",
                 fetchedReplacement.get("encryptionPublicKey").getAsString());
@@ -187,7 +182,6 @@ class KeyHttpIntegrationTest {
         });
 
         assertEquals(404, get("/api/keys/bundle/" + targetId, ownerToken).statusCode());
-        assertEquals(404, get("/api/keys/" + targetId, ownerToken).statusCode());
     }
 
     @Test

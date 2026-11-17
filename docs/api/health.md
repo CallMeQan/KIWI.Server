@@ -24,5 +24,3 @@ Errors: `405` for non-GET methods.
 
 ## Related
 
-- [Deployment](../deployment.md) for the container healthcheck.
-- [Runbook](../runbook.md) for diagnosing unhealthy containers.
