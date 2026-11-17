@@ -62,10 +62,10 @@ public final class AppConfig {
     }
 
     /**
-     * Loads configuration from the local .env file.
+     * Loads configuration from the local .env file if there is one; real environment variables are used either way (containers and CI have no .env).
      */
     public static AppConfig fromEnv() {
-        Dotenv env = Dotenv.load();
+        Dotenv env = Dotenv.configure().ignoreIfMissing().load();
         return fromLookup(env::get);
     }
 
