@@ -85,7 +85,7 @@ public final class FileServlet extends BaseServlet {
         res.setHeader("Cache-Control", "no-store");
         logger.info("Minted file upload token");
         writeJson(res, 201, ApiResponse.ok(new DeliveryTokenResponse(
-                issued.token(), TOKEN_TYPE, issued.expiresAt())));
+                issued.getToken(), TOKEN_TYPE, issued.getExpiresAt())));
     }
 
     private void upload(HttpServletRequest req, HttpServletResponse res) throws Exception {
@@ -120,12 +120,12 @@ public final class FileServlet extends BaseServlet {
 
         res.setStatus(200);
         res.setContentType("application/octet-stream");
-        res.setContentLengthLong(download.size());
+        res.setContentLengthLong(download.getSize());
         res.setHeader("Cache-Control", "no-store");
         res.setHeader("X-Content-Type-Options", "nosniff");
         res.setHeader("Content-Disposition", "attachment");
 
-        try (InputStream in = Files.newInputStream(download.path());
+        try (InputStream in = Files.newInputStream(download.getPath());
              OutputStream out = res.getOutputStream()) {
             copy(in, out);
         }
@@ -135,7 +135,7 @@ public final class FileServlet extends BaseServlet {
         } catch (RuntimeException e) {
             logger.warn("Could not mark file downloaded fileId={}", fileId);
         }
-        logger.info("Downloaded file fileId={} size={}", download.fileId(), download.size());
+        logger.info("Downloaded file fileId={} size={}", download.getFileId(), download.getSize());
     }
 
     private static long parseFileId(String value) {

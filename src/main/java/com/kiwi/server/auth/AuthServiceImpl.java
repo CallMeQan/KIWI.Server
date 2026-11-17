@@ -150,9 +150,9 @@ public final class AuthServiceImpl implements AuthService {
                     issuedAt, expiresAt));
             return new LoginState(current, revokedSessionId);
         });
-        User locked = state.user();
-        if (state.revokedSessionId() != null) {
-            onSessionRevoked(locked.getId(), state.revokedSessionId());
+        User locked = state.getUser();
+        if (state.getRevokedSessionId() != null) {
+            onSessionRevoked(locked.getId(), state.getRevokedSessionId());
         }
 
         String token;
@@ -174,13 +174,13 @@ public final class AuthServiceImpl implements AuthService {
     @Override
     public AuthenticatedUser authenticate(String token) {
         ParsedToken parsed = tokenService.parse(token);
-        sessionDao.findActive(parsed.sessionId(), parsed.userId())
+        sessionDao.findActive(parsed.getSessionId(), parsed.getUserId())
                 .orElseThrow(() -> authenticationRequired());
-        User user = userDao.findById(parsed.userId())
+        User user = userDao.findById(parsed.getUserId())
                 .filter(candidate -> !candidate.isDeleted())
                 .orElseThrow(() -> authenticationRequired());
         return new AuthenticatedUser(user.getId(), user.getUsername(),
-                parsed.sessionId(), parsed.expiresAt());
+                parsed.getSessionId(), parsed.getExpiresAt());
     }
 
     @Override
@@ -209,7 +209,22 @@ public final class AuthServiceImpl implements AuthService {
         }
     }
 
-    private record LoginState(User user, UUID revokedSessionId) {
+    private static final class LoginState {
+        private final User user;
+        private final UUID revokedSessionId;
+
+        public LoginState(User user, UUID revokedSessionId) {
+            this.user = user;
+            this.revokedSessionId = revokedSessionId;
+        }
+
+        public User getUser() {
+            return user;
+        }
+
+        public UUID getRevokedSessionId() {
+            return revokedSessionId;
+        }
     }
 
     private void verifyDummyPassword(String password) {

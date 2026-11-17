@@ -8,5 +8,20 @@ import java.time.Instant;
  *
  * <p>This is an internal value holder, not an API-facing model.</p>
  */
-public record IssuedDeliveryToken(String token, Instant expiresAt) {
+public final class IssuedDeliveryToken {
+    private final String token;
+    private final Instant expiresAt;
+
+    public IssuedDeliveryToken(String token, Instant expiresAt) {
+        this.token = token;
+        this.expiresAt = expiresAt;
+    }
+
+    public String getToken() {
+        return token;
+    }
+
+    public Instant getExpiresAt() {
+        return expiresAt;
+    }
 }

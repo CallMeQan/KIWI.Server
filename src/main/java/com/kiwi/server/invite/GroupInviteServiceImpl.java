@@ -56,7 +56,7 @@ public final class GroupInviteServiceImpl implements GroupInviteService {
         });
 
         logger.info("Minted group invite conversationId={} inviteId={}",
-                conversationId, issued.inviteId());
+                conversationId, issued.getInviteId());
         return issued;
     }
 
@@ -117,18 +117,33 @@ public final class GroupInviteServiceImpl implements GroupInviteService {
                     MemberRole.MEMBER), true);
         });
 
-        if (outcome.joined()) {
+        if (outcome.isJoined()) {
             eventPublisher.conversationChanged(
-                    outcome.details().getConversation().getConversationId(),
-                    outcome.details().getMemberIds(), "MEMBER_JOINED",
-                    outcome.details().getConversation().getEpoch(), callerId);
+                    outcome.getDetails().getConversation().getConversationId(),
+                    outcome.getDetails().getMemberIds(), "MEMBER_JOINED",
+                    outcome.getDetails().getConversation().getEpoch(), callerId);
             logger.info("Joined group by invite conversationId={} userId={}",
-                    outcome.details().getConversation().getConversationId(), callerId);
+                    outcome.getDetails().getConversation().getConversationId(), callerId);
         }
-        return outcome.details();
+        return outcome.getDetails();
     }
 
-    private record JoinOutcome(ConversationDetails details, boolean joined) {
+    private static final class JoinOutcome {
+        private final ConversationDetails details;
+        private final boolean joined;
+
+        public JoinOutcome(ConversationDetails details, boolean joined) {
+            this.details = details;
+            this.joined = joined;
+        }
+
+        public ConversationDetails getDetails() {
+            return details;
+        }
+
+        public boolean isJoined() {
+            return joined;
+        }
     }
 
     private Conversation requireLockedConversation(long conversationId) {

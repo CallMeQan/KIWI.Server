@@ -62,8 +62,8 @@ public final class MessageServlet extends BaseServlet {
                         body.getIv(), MessageType.fromWire(body.getMessageType()), body.getClientMsgId(),
                         body.getEpoch(), body.getRecipientId()));
         logger.info("Message accepted conversationId={} messageId={} duplicate={}",
-                body.getConversationId(), result.message().getMessageId(),
-                result.duplicate());
+                body.getConversationId(), result.getMessage().getMessageId(),
+                result.isDuplicate());
         writeJson(res, 201, ApiResponse.ok(MessageViewMapper.toSendResponse(result)));
     }
 

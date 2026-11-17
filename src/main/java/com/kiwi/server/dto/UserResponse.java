@@ -2,12 +2,19 @@ package com.kiwi.server.dto;
 
 import java.time.Instant;
 
-public record UserResponse(
-        long userId,
-        String username,
-        String displayName,
-        Instant createdAt
-) {
+public final class UserResponse {
+    private final long userId;
+    private final String username;
+    private final String displayName;
+    private final Instant createdAt;
+
+    public UserResponse(long userId, String username, String displayName, Instant createdAt) {
+        this.userId = userId;
+        this.username = username;
+        this.displayName = displayName;
+        this.createdAt = createdAt;
+    }
+
 
     public long getUserId() {
         return userId;

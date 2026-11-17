@@ -108,14 +108,14 @@ class SyncIntegrationTest {
         messageService.send(aliceId, senderKey(group, "package", "p-1", 1L, bobId));
 
         MessagePage page = messageService.sync(bobId, 0L, 100);
-        assertEquals(3, page.messages().size());
+        assertEquals(3, page.getMessages().size());
         assertFalse(page.hasMore());
-        List<Long> ids = page.messages().stream().map(Message::getMessageId).toList();
+        List<Long> ids = page.getMessages().stream().map(Message::getMessageId).toList();
         assertEquals(ids.stream().sorted().toList(), ids);
-        assertTrue(page.messages().stream()
+        assertTrue(page.getMessages().stream()
                 .allMatch(message -> message.getSenderId() == aliceId));
-        assertEquals(page.messages().get(page.messages().size() - 1).getMessageId(),
-                page.nextCursor());
+        assertEquals(page.getMessages().get(page.getMessages().size() - 1).getMessageId(),
+                page.getNextCursor());
     }
 
     @Test
@@ -129,13 +129,13 @@ class SyncIntegrationTest {
                 charlieId));
 
         MessagePage bobPage = messageService.sync(bobId, 0L, 100);
-        assertEquals(1, bobPage.messages().size());
-        assertEquals("for-bob", bobPage.messages().get(0).getCiphertext());
-        assertEquals(bobId, bobPage.messages().get(0).getRecipientId());
+        assertEquals(1, bobPage.getMessages().size());
+        assertEquals("for-bob", bobPage.getMessages().get(0).getCiphertext());
+        assertEquals(bobId, bobPage.getMessages().get(0).getRecipientId());
 
         MessagePage charliePage = messageService.sync(charlieId, 0L, 100);
-        assertEquals(1, charliePage.messages().size());
-        assertEquals("for-charlie", charliePage.messages().get(0).getCiphertext());
+        assertEquals(1, charliePage.getMessages().size());
+        assertEquals("for-charlie", charliePage.getMessages().get(0).getCiphertext());
     }
 
     @Test
@@ -147,8 +147,8 @@ class SyncIntegrationTest {
         messageService.send(aliceId, groupText(group, "after", "a-1", 1L));
 
         MessagePage page = messageService.sync(bobId, 0L, 100);
-        assertEquals(1, page.messages().size());
-        assertEquals("after", page.messages().get(0).getCiphertext());
+        assertEquals(1, page.getMessages().size());
+        assertEquals("after", page.getMessages().get(0).getCiphertext());
     }
 
     @Test
@@ -159,12 +159,12 @@ class SyncIntegrationTest {
         }
 
         MessagePage first = messageService.sync(bobId, 0L, 2);
-        assertEquals(2, first.messages().size());
+        assertEquals(2, first.getMessages().size());
         assertTrue(first.hasMore());
-        assertEquals(first.messages().get(1).getMessageId(), first.nextCursor());
+        assertEquals(first.getMessages().get(1).getMessageId(), first.getNextCursor());
 
-        MessagePage second = messageService.sync(bobId, first.nextCursor(), 2);
-        assertEquals(1, second.messages().size());
+        MessagePage second = messageService.sync(bobId, first.getNextCursor(), 2);
+        assertEquals(1, second.getMessages().size());
         assertFalse(second.hasMore());
     }
 
@@ -175,8 +175,8 @@ class SyncIntegrationTest {
 
         MessagePage first = messageService.sync(bobId, 0L, 100);
         MessagePage second = messageService.sync(bobId, 0L, 100);
-        assertEquals(first.messages().size(), second.messages().size());
-        assertEquals(first.nextCursor(), second.nextCursor());
+        assertEquals(first.getMessages().size(), second.getMessages().size());
+        assertEquals(first.getNextCursor(), second.getNextCursor());
     }
 
     @Test
@@ -189,8 +189,8 @@ class SyncIntegrationTest {
                 charlieId));
 
         MessagePage page = messageService.fetch(bobId, group, 0L, 100);
-        assertEquals(1, page.messages().size());
-        assertEquals("for-bob", page.messages().get(0).getCiphertext());
+        assertEquals(1, page.getMessages().size());
+        assertEquals("for-bob", page.getMessages().get(0).getCiphertext());
     }
 
     @Test

@@ -19,16 +19,16 @@ public final class AuthViewMapper {
     }
 
     public static UserResponse toUserResponse(UserAccount account) {
-        User user = account.user();
-        Profile profile = account.profile();
+        User user = account.getUser();
+        Profile profile = account.getProfile();
         String displayName = profile == null ? null : profile.getDisplayName();
         return new UserResponse(user.getId(), user.getUsername(), displayName,
                 user.getCreatedAt());
     }
 
     public static AuthResponse toAuthResponse(LoginResult result) {
-        User user = result.user();
-        return new AuthResponse(user.getId(), user.getUsername(), result.token(),
-                TOKEN_TYPE, result.expiresAt());
+        User user = result.getUser();
+        return new AuthResponse(user.getId(), user.getUsername(), result.getToken(),
+                TOKEN_TYPE, result.getExpiresAt());
     }
 }

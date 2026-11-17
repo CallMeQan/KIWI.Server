@@ -27,17 +27,17 @@ public final class MessageViewMapper {
     }
 
     public static SendMessageResponse toSendResponse(SendResult result) {
-        Message message = result.message();
+        Message message = result.getMessage();
         return new SendMessageResponse(message.getMessageId(), message.getClientMsgId(),
-                message.getCreatedAt(), result.duplicate());
+                message.getCreatedAt(), result.isDuplicate());
     }
 
     public static MessagePageResponse toPageResponse(MessagePage page) {
-        List<MessageResponse> messages = new ArrayList<>(page.messages().size());
-        for (Message message : page.messages()) {
+        List<MessageResponse> messages = new ArrayList<>(page.getMessages().size());
+        for (Message message : page.getMessages()) {
             messages.add(toResponse(message));
         }
-        return new MessagePageResponse(messages, page.nextCursor(), page.hasMore());
+        return new MessagePageResponse(messages, page.getNextCursor(), page.hasMore());
     }
 
     /** The wire text of the message kind; a message without a kind (not possible from the database) maps to null. */

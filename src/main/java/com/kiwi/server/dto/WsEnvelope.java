@@ -63,12 +63,12 @@ public class WsEnvelope {
     public static WsEnvelope ack(SendResult result) {
         WsEnvelope envelope = new WsEnvelope();
         envelope.type = "ACK";
-        envelope.conversationId = result.message().getConversationId();
-        envelope.messageId = result.message().getMessageId();
-        envelope.sequence = result.message().getMessageId();
-        envelope.clientMsgId = result.message().getClientMsgId();
-        envelope.createdAt = result.message().getCreatedAt();
-        envelope.duplicate = result.duplicate();
+        envelope.conversationId = result.getMessage().getConversationId();
+        envelope.messageId = result.getMessage().getMessageId();
+        envelope.sequence = result.getMessage().getMessageId();
+        envelope.clientMsgId = result.getMessage().getClientMsgId();
+        envelope.createdAt = result.getMessage().getCreatedAt();
+        envelope.duplicate = result.isDuplicate();
         return envelope;
     }
 

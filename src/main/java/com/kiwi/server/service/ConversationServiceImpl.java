@@ -215,18 +215,39 @@ public final class ConversationServiceImpl implements ConversationService {
                     epoch, false);
         });
 
-        if (state.deleted()) {
-            eventPublisher.conversationDeleted(conversationId, state.memberIds());
+        if (state.isDeleted()) {
+            eventPublisher.conversationDeleted(conversationId, state.getMemberIds());
         } else {
-            eventPublisher.conversationChanged(conversationId, state.memberIds(),
-                    "MEMBER_LEFT", state.epoch(), callerId);
+            eventPublisher.conversationChanged(conversationId, state.getMemberIds(),
+                    "MEMBER_LEFT", state.getEpoch(), callerId);
             eventPublisher.conversationRemoved(conversationId, callerId, "LEFT",
-                    state.epoch());
+                    state.getEpoch());
         }
-        return state.deleted();
+        return state.isDeleted();
     }
 
-    private record LeaveState(List<Long> memberIds, long epoch, boolean deleted) {
+    private static final class LeaveState {
+        private final List<Long> memberIds;
+        private final long epoch;
+        private final boolean deleted;
+
+        public LeaveState(List<Long> memberIds, long epoch, boolean deleted) {
+            this.memberIds = memberIds;
+            this.epoch = epoch;
+            this.deleted = deleted;
+        }
+
+        public List<Long> getMemberIds() {
+            return memberIds;
+        }
+
+        public long getEpoch() {
+            return epoch;
+        }
+
+        public boolean isDeleted() {
+            return deleted;
+        }
     }
 
     @Override
@@ -261,10 +282,10 @@ public final class ConversationServiceImpl implements ConversationService {
                     conversationDao.findMemberIds(conversationId), epoch, targetUserId);
         });
 
-        eventPublisher.conversationChanged(conversationId, result.memberIds(),
-                "MEMBER_KICKED", result.epoch(), targetUserId);
+        eventPublisher.conversationChanged(conversationId, result.getMemberIds(),
+                "MEMBER_KICKED", result.getEpoch(), targetUserId);
         eventPublisher.conversationRemoved(conversationId, targetUserId, "KICKED",
-                result.epoch());
+                result.getEpoch());
         return result;
     }
 

@@ -178,9 +178,9 @@ public final class ConversationServlet extends BaseServlet {
         long conversationId = parseConversationId(rawId);
         AddMemberRequest body = readJson(req, AddMemberRequest.class);
         ConversationDetails details = conversationService.addMember(callerId,
-                conversationId, body.userId());
+                conversationId, body.getUserId());
         logger.info("Group member added callerId={} conversationId={} userId={}",
-                callerId, conversationId, body.userId());
+                callerId, conversationId, body.getUserId());
         writeJson(res, 200, ApiResponse.ok(ConversationViewMapper.toResponse(details)));
     }
 
@@ -188,7 +188,7 @@ public final class ConversationServlet extends BaseServlet {
         requireMethod(req, "POST");
         long callerId = requireUserId(req);
         JoinConversationRequest body = readJson(req, JoinConversationRequest.class);
-        ConversationDetails details = groupInviteService.join(callerId, body.code());
+        ConversationDetails details = groupInviteService.join(callerId, body.getCode());
         logger.info("Joined group by invite callerId={} conversationId={}",
                 callerId, details.getConversation().getConversationId());
         writeJson(res, 200, ApiResponse.ok(ConversationViewMapper.toResponse(details)));
@@ -201,10 +201,10 @@ public final class ConversationServlet extends BaseServlet {
         if ("POST".equalsIgnoreCase(req.getMethod())) {
             CreateInviteRequest body = readJsonOptional(req, CreateInviteRequest.class);
             IssuedInvite issued = groupInviteService.mint(callerId, conversationId,
-                    body == null ? null : body.expiresInMinutes());
+                    body == null ? null : body.getExpiresInMinutes());
             res.setHeader("Cache-Control", "no-store");
-            writeJson(res, 201, ApiResponse.ok(new InviteResponse(issued.inviteId(),
-                    conversationId, issued.code(), issued.expiresAt())));
+            writeJson(res, 201, ApiResponse.ok(new InviteResponse(issued.getInviteId(),
+                    conversationId, issued.getCode(), issued.getExpiresAt())));
             return;
         }
         if ("DELETE".equalsIgnoreCase(req.getMethod())) {
@@ -234,8 +234,8 @@ public final class ConversationServlet extends BaseServlet {
         KickResult result = conversationService.kick(callerId, conversationId,
                 targetUserId);
         writeJson(res, 200, ApiResponse.ok(new KickMemberResponse(
-                result.conversationId(), result.memberIds(), result.epoch(),
-                result.removedUserId())));
+                result.getConversationId(), result.getMemberIds(), result.getEpoch(),
+                result.getRemovedUserId())));
     }
 
     private void deleteGroup(HttpServletRequest req, HttpServletResponse res, String rawId)

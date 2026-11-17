@@ -29,11 +29,11 @@ class JwtTokenServiceTest {
         String token = tokenService.issue(userId, username, sessionId, issuedAt, expiresAt);
         ParsedToken parsed = tokenService.parse(token);
 
-        assertEquals(userId, parsed.userId());
-        assertEquals(username, parsed.username());
-        assertEquals(sessionId, parsed.sessionId());
-        assertEquals(issuedAt, parsed.issuedAt());
-        assertEquals(expiresAt, parsed.expiresAt());
+        assertEquals(userId, parsed.getUserId());
+        assertEquals(username, parsed.getUsername());
+        assertEquals(sessionId, parsed.getSessionId());
+        assertEquals(issuedAt, parsed.getIssuedAt());
+        assertEquals(expiresAt, parsed.getExpiresAt());
     }
 
     @Test

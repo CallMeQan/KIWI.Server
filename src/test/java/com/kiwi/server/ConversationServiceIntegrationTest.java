@@ -280,9 +280,9 @@ class ConversationServiceIntegrationTest {
     void kickBumpsEpochAndReturnsRemovedUser() {
         long conversationId = createGroupWithBob();
         var result = conversationService.kick(aliceId, conversationId, bobId);
-        assertEquals(2L, result.epoch());
-        assertEquals(bobId, result.removedUserId());
-        assertEquals(List.of(aliceId), result.memberIds());
+        assertEquals(2L, result.getEpoch());
+        assertEquals(bobId, result.getRemovedUserId());
+        assertEquals(List.of(aliceId), result.getMemberIds());
     }
 
     @Test

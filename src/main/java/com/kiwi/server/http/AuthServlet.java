@@ -60,7 +60,7 @@ public final class AuthServlet extends BaseServlet {
         RegisterRequest body = readJson(req, RegisterRequest.class);
         LoginResult result = authService.register(body.getUsername(), body.getPassword(),
                 body.getEncryptionPublicKey(), body.getIdentitySigningPublicKey());
-        logger.info("Registered userId={}", result.user().getId());
+        logger.info("Registered userId={}", result.getUser().getId());
         writeJson(res, 201, ApiResponse.ok(AuthViewMapper.toAuthResponse(result)));
     }
 
@@ -68,7 +68,7 @@ public final class AuthServlet extends BaseServlet {
         requireMethod(req, "POST");
         LoginRequest body = readJson(req, LoginRequest.class);
         LoginResult result = authService.login(body.getUsername(), body.getPassword());
-        logger.info("Login succeeded userId={}", result.user().getId());
+        logger.info("Login succeeded userId={}", result.getUser().getId());
         writeJson(res, 200, ApiResponse.ok(AuthViewMapper.toAuthResponse(result)));
     }
 

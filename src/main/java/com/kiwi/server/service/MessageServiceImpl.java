@@ -55,63 +55,78 @@ public final class MessageServiceImpl implements MessageService {
         validate(command);
 
         SendOutcome outcome = database.inTransaction(connection -> {
-            if (!conversationDao.lockConversation(command.conversationId())) {
+            if (!conversationDao.lockConversation(command.getConversationId())) {
                 throw new NotFoundException("Conversation not found");
             }
             ConversationMember member = conversationDao.findMember(
-                            command.conversationId(), senderId)
+                            command.getConversationId(), senderId)
                     .orElseThrow(() -> new ForbiddenException("Not a conversation member"));
-            Conversation conversation = conversationDao.findById(command.conversationId())
+            Conversation conversation = conversationDao.findById(command.getConversationId())
                     .orElseThrow(() -> new NotFoundException("Conversation not found"));
 
             Long epoch = validateEpoch(conversation, command);
             validateRecipient(conversation, senderId, command);
 
             Message message = new Message();
-            message.setConversationId(command.conversationId());
+            message.setConversationId(command.getConversationId());
             message.setSenderId(senderId);
-            message.setRecipientId(command.recipientId());
+            message.setRecipientId(command.getRecipientId());
             message.setEpoch(epoch);
-            message.setCiphertext(command.ciphertext());
-            message.setIv(command.iv());
-            message.setMessageType(command.messageType());
-            message.setClientMsgId(command.clientMsgId());
+            message.setCiphertext(command.getCiphertext());
+            message.setIv(command.getIv());
+            message.setMessageType(command.getMessageType());
+            message.setClientMsgId(command.getClientMsgId());
 
             Optional<Message> inserted = messageDao.insertIfAbsent(message);
             if (inserted.isPresent()) {
-                if (!conversationDao.advanceLastMsgId(command.conversationId(),
+                if (!conversationDao.advanceLastMsgId(command.getConversationId(),
                         message.getMessageId())) {
                     throw new NotFoundException("Conversation not found");
                 }
                 List<Long> recipients = conversationDao
-                        .findMemberIdsWithHistoryFloorBelow(command.conversationId(),
+                        .findMemberIdsWithHistoryFloorBelow(command.getConversationId(),
                                 message.getMessageId());
                 return new SendOutcome(new SendResult(message, false), recipients);
             }
 
-            Message existing = messageDao.findByClientMsgId(command.conversationId(),
-                            senderId, command.recipientId(), command.clientMsgId())
+            Message existing = messageDao.findByClientMsgId(command.getConversationId(),
+                            senderId, command.getRecipientId(), command.getClientMsgId())
                     .orElseThrow(() -> new IllegalStateException(
                             "Duplicate message row is missing"));
             return new SendOutcome(new SendResult(existing, true), List.of());
         });
 
-        SendResult result = outcome.result();
-        if (!result.duplicate()) {
+        SendResult result = outcome.getResult();
+        if (!result.isDuplicate()) {
             try {
-                eventPublisher.messageCreated(result.message().getConversationId(),
-                        outcome.recipientIds(), senderId, senderConnectionId,
-                        result.message());
+                eventPublisher.messageCreated(result.getMessage().getConversationId(),
+                        outcome.getRecipientIds(), senderId, senderConnectionId,
+                        result.getMessage());
             } catch (RuntimeException e) {
                 logger.warn("Message push failed conversationId={} messageId={}",
-                        result.message().getConversationId(),
-                        result.message().getMessageId());
+                        result.getMessage().getConversationId(),
+                        result.getMessage().getMessageId());
             }
         }
         return result;
     }
 
-    private record SendOutcome(SendResult result, List<Long> recipientIds) {
+    private static final class SendOutcome {
+        private final SendResult result;
+        private final List<Long> recipientIds;
+
+        public SendOutcome(SendResult result, List<Long> recipientIds) {
+            this.result = result;
+            this.recipientIds = recipientIds;
+        }
+
+        public SendResult getResult() {
+            return result;
+        }
+
+        public List<Long> getRecipientIds() {
+            return recipientIds;
+        }
     }
 
     @Override
@@ -168,17 +183,17 @@ public final class MessageServiceImpl implements MessageService {
         if (!conversation.supportsGroupMetadata()) {
             return null;
         }
-        if (command.epoch() == null || command.epoch() < 0
-                || command.epoch() > conversation.getEpoch()) {
+        if (command.getEpoch() == null || command.getEpoch() < 0
+                || command.getEpoch() > conversation.getEpoch()) {
             throw new ConflictException("Message epoch is ahead of the conversation");
         }
-        return command.epoch();
+        return command.getEpoch();
     }
 
     private void validateRecipient(Conversation conversation, long senderId,
                                    SendMessageCommand command) {
-        if (!command.messageType().isAddressedToOneRecipient()) {
-            if (command.recipientId() != null) {
+        if (!command.getMessageType().isAddressedToOneRecipient()) {
+            if (command.getRecipientId() != null) {
                 throw new ValidationException(
                         "recipientId is only allowed for SENDER_KEY messages");
             }
@@ -187,39 +202,39 @@ public final class MessageServiceImpl implements MessageService {
         if (!conversation.supportsGroupMetadata()) {
             throw new ValidationException("Sender key packages belong to group conversations");
         }
-        if (command.recipientId() == null) {
+        if (command.getRecipientId() == null) {
             throw new ValidationException("recipientId is required for SENDER_KEY messages");
         }
-        if (command.recipientId() == senderId) {
+        if (command.getRecipientId() == senderId) {
             throw new ValidationException("A sender key package cannot target its sender");
         }
-        if (conversationDao.findMember(command.conversationId(),
-                command.recipientId()).isEmpty()) {
+        if (conversationDao.findMember(command.getConversationId(),
+                command.getRecipientId()).isEmpty()) {
             throw new ForbiddenException("Recipient is not a conversation member");
         }
     }
 
     private static void validate(SendMessageCommand command) {
-        if (command.conversationId() <= 0) {
+        if (command.getConversationId() <= 0) {
             throw new ValidationException("conversationId must be positive");
         }
-        if (command.ciphertext() == null || command.ciphertext().isBlank()) {
+        if (command.getCiphertext() == null || command.getCiphertext().isBlank()) {
             throw new ValidationException("ciphertext is required");
         }
-        if (command.ciphertext().length() > MAX_CIPHERTEXT_CHARS) {
+        if (command.getCiphertext().length() > MAX_CIPHERTEXT_CHARS) {
             throw new ValidationException("ciphertext is too large");
         }
-        if (command.iv() == null || command.iv().isBlank()) {
+        if (command.getIv() == null || command.getIv().isBlank()) {
             throw new ValidationException("iv is required");
         }
-        if (command.iv().length() > MAX_IV_CHARS) {
+        if (command.getIv().length() > MAX_IV_CHARS) {
             throw new ValidationException("iv is too large");
         }
-        if (command.messageType() == null) {
+        if (command.getMessageType() == null) {
             throw new ValidationException("Invalid messageType");
         }
-        if (command.clientMsgId() == null || command.clientMsgId().isBlank()
-                || command.clientMsgId().length() > MAX_CLIENT_MSG_ID_CHARS) {
+        if (command.getClientMsgId() == null || command.getClientMsgId().isBlank()
+                || command.getClientMsgId().length() > MAX_CLIENT_MSG_ID_CHARS) {
             throw new ValidationException("clientMsgId must be 1 to "
                     + MAX_CLIENT_MSG_ID_CHARS + " characters");
         }

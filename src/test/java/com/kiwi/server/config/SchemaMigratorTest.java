@@ -50,8 +50,8 @@ class SchemaMigratorTest {
         migrator.migrate(false);
         SchemaMigrator.Result second = migrator.migrate(false);
 
-        assertEquals(0, second.applied(), "a second run must apply nothing");
-        assertTrue(second.alreadyApplied() >= 2, "all applied versions must be recorded");
+        assertEquals(0, second.getApplied(), "a second run must apply nothing");
+        assertTrue(second.getAlreadyApplied() >= 2, "all applied versions must be recorded");
         assertEquals(1, countVersion(database, 1),
                 "V1 must be recorded exactly once");
     }

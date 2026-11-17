@@ -34,14 +34,14 @@ class DeliveryTokenServiceTest {
     void issueGeneratesOpaqueTokenAndStoresOnlyItsHash() {
         IssuedDeliveryToken issued = service.issue();
 
-        assertEquals(43, issued.token().length());
-        assertTrue(TokenHasher.isWellFormed(issued.token()));
-        assertEquals(NOW.plus(TTL), issued.expiresAt());
+        assertEquals(43, issued.getToken().length());
+        assertTrue(TokenHasher.isWellFormed(issued.getToken()));
+        assertEquals(NOW.plus(TTL), issued.getExpiresAt());
         assertEquals(1, dao.insertedHashes.size());
 
         String storedHash = dao.insertedHashes.get(0);
-        assertNotEquals(issued.token(), storedHash);
-        assertEquals(TokenHasher.hash(issued.token()), storedHash);
+        assertNotEquals(issued.getToken(), storedHash);
+        assertEquals(TokenHasher.hash(issued.getToken()), storedHash);
         assertTrue(storedHash.matches("^[0-9a-f]{64}$"));
         assertEquals(NOW, dao.issuedAt);
         assertEquals(NOW.plus(TTL), dao.expiresAt);
@@ -49,7 +49,7 @@ class DeliveryTokenServiceTest {
 
     @Test
     void twoIssuedTokensDiffer() {
-        assertNotEquals(service.issue().token(), service.issue().token());
+        assertNotEquals(service.issue().getToken(), service.issue().getToken());
     }
 
     @Test

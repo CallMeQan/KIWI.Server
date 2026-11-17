@@ -45,8 +45,8 @@ public final class ChatWebSocket implements Session.Listener.AutoDemanding {
             session.close(POLICY_VIOLATION, "Authentication required", Callback.NOOP);
             return;
         }
-        wsSession = new WsSession(session, user.userId(), user.sessionId(), token,
-                user.expiresAt());
+        wsSession = new WsSession(session, user.getUserId(), user.getSessionId(), token,
+                user.getExpiresAt());
         registry.register(wsSession);
     }
 
@@ -83,7 +83,7 @@ public final class ChatWebSocket implements Session.Listener.AutoDemanding {
         try {
             authService.authenticate(token);
         } catch (RuntimeException e) {
-            logger.info("WebSocket session rejected userId={}", user.userId());
+            logger.info("WebSocket session rejected userId={}", user.getUserId());
             closeSession();
             return;
         }
@@ -95,7 +95,7 @@ public final class ChatWebSocket implements Session.Listener.AutoDemanding {
         }
 
         try {
-            SendResult result = messageService.send(user.userId(), wsSession.connectionId(),
+            SendResult result = messageService.send(user.getUserId(), wsSession.connectionId(),
                     new SendMessageCommand(envelope.getConversationId(),
                             envelope.getCiphertext(), envelope.getIv(),
                             MessageType.fromWire(envelope.getMessageType()), envelope.getClientMsgId(),
@@ -105,7 +105,7 @@ public final class ChatWebSocket implements Session.Listener.AutoDemanding {
             registry.send(wsSession, WsEnvelope.error(e.getMessage(),
                     envelope.getClientMsgId()));
         } catch (RuntimeException e) {
-            logger.warn("WebSocket message failed userId={} error={}", user.userId(),
+            logger.warn("WebSocket message failed userId={} error={}", user.getUserId(),
                     e.getClass().getSimpleName());
             registry.send(wsSession, WsEnvelope.error("Internal server error",
                     envelope.getClientMsgId()));
