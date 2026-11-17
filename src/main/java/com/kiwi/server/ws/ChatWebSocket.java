@@ -1,5 +1,6 @@
 package com.kiwi.server.ws;
 
+import com.kiwi.server.model.MessageType;
 import com.google.gson.JsonParseException;
 import com.kiwi.server.auth.AuthService;
 import com.kiwi.server.auth.records.AuthenticatedUser;
@@ -94,7 +95,7 @@ public final class ChatWebSocket implements Session.Listener.AutoDemanding {
             var result = messageService.send(user.userId(), wsSession.connectionId(),
                     new SendMessageCommand(envelope.getConversationId(),
                             envelope.getCiphertext(), envelope.getIv(),
-                            envelope.getMessageType(), envelope.getClientMsgId(),
+                            MessageType.fromWire(envelope.getMessageType()), envelope.getClientMsgId(),
                             envelope.getEpoch(), envelope.getRecipientId()));
             registry.send(wsSession, WsEnvelope.ack(result));
         } catch (ApiException e) {

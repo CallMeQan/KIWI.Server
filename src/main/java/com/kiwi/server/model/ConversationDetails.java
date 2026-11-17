@@ -8,10 +8,10 @@ import java.util.List;
 public final class ConversationDetails {
     private final Conversation conversation;
     private final List<Long> memberIds;
-    private final String myRole;
+    private final MemberRole myRole;
 
     public ConversationDetails(Conversation conversation, List<Long> memberIds,
-                               String myRole) {
+                               MemberRole myRole) {
         this.conversation = conversation;
         this.memberIds = List.copyOf(memberIds);
         this.myRole = myRole;
@@ -25,7 +25,7 @@ public final class ConversationDetails {
         return memberIds;
     }
 
-    public String getMyRole() {
+    public MemberRole getMyRole() {
         return myRole;
     }
 }

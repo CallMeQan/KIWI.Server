@@ -1,5 +1,6 @@
 package com.kiwi.server.http;
 
+import com.kiwi.server.model.MessageType;
 import com.kiwi.server.dto.ApiResponse;
 import com.kiwi.server.dto.MessagePageResponse;
 import com.kiwi.server.dto.SendMessageRequest;
@@ -59,7 +60,7 @@ public final class MessageServlet extends BaseServlet {
         SendMessageRequest body = readJson(req, SendMessageRequest.class);
         SendResult result = messageService.send(senderId,
                 new SendMessageCommand(body.getConversationId(), body.getCiphertext(),
-                        body.getIv(), body.getMessageType(), body.getClientMsgId(),
+                        body.getIv(), MessageType.fromWire(body.getMessageType()), body.getClientMsgId(),
                         body.getEpoch(), body.getRecipientId()));
         logger.info("Message accepted conversationId={} messageId={} duplicate={}",
                 body.getConversationId(), result.message().getMessageId(),

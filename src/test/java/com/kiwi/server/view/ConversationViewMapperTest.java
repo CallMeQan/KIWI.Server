@@ -1,5 +1,6 @@
 package com.kiwi.server.view;
 
+import com.kiwi.server.model.MemberRole;
 import com.kiwi.server.dto.ConversationResponse;
 import com.kiwi.server.model.ConversationDetails;
 import com.kiwi.server.model.ConversationMember;
@@ -25,13 +26,13 @@ class ConversationViewMapperTest {
 
         ConversationResponse response = ConversationViewMapper.toResponse(
                 new ConversationDetails(conversation, List.of(2L, 5L),
-                        ConversationMember.ROLE_MEMBER));
+                        MemberRole.MEMBER));
 
         assertEquals(7L, response.getConversationId());
         assertEquals(DirectConversation.TYPE, response.getType());
         assertNull(response.getEncryptedMeta());
         assertEquals(List.of(2L, 5L), response.getMemberIds());
-        assertEquals(ConversationMember.ROLE_MEMBER, response.getMyRole());
+        assertEquals(MemberRole.MEMBER.name(), response.getMyRole());
         assertEquals(12L, response.getLastMsgId());
         assertEquals(Instant.parse("2026-10-28T12:00:00Z"), response.getCreatedAt());
     }
@@ -45,10 +46,10 @@ class ConversationViewMapperTest {
 
         ConversationResponse response = ConversationViewMapper.toResponse(
                 new ConversationDetails(conversation, List.of(1L),
-                        ConversationMember.ROLE_OWNER));
+                        MemberRole.OWNER));
 
         assertEquals(GroupConversation.TYPE, response.getType());
         assertEquals(meta, response.getEncryptedMeta());
-        assertEquals(ConversationMember.ROLE_OWNER, response.getMyRole());
+        assertEquals(MemberRole.OWNER.name(), response.getMyRole());
     }
 }

@@ -1,5 +1,6 @@
 package com.kiwi.server.view;
 
+import com.kiwi.server.model.MessageType;
 import com.kiwi.server.dto.MessagePageResponse;
 import com.kiwi.server.dto.MessageResponse;
 import com.kiwi.server.dto.SendMessageResponse;
@@ -22,7 +23,7 @@ class MessageViewMapperTest {
         message.setConversationId(8L);
         message.setCiphertext("  cipher\n+/=  ");
         message.setIv("iv+/=");
-        message.setMessageType("TEXT");
+        message.setMessageType(MessageType.TEXT);
         message.setClientMsgId("client-1");
         message.setCreatedAt(Instant.parse("2026-10-28T12:00:00Z"));
 

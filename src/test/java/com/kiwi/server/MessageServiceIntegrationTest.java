@@ -1,5 +1,6 @@
 package com.kiwi.server;
 
+import com.kiwi.server.model.MessageType;
 import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
@@ -129,7 +130,7 @@ class MessageServiceIntegrationTest {
         assertFalse(first.duplicate());
         assertEquals(ciphertext, first.message().getCiphertext());
         assertEquals(iv, first.message().getIv());
-        assertEquals("TEXT", first.message().getMessageType());
+        assertEquals(MessageType.TEXT, first.message().getMessageType());
         assertNotNull(first.message().getCreatedAt());
         assertEquals(third.message().getMessageId(),
                 conversationDao.findById(conversationId).orElseThrow().getLastMsgId());
@@ -432,7 +433,7 @@ class MessageServiceIntegrationTest {
     private static SendMessageCommand command(long conversationId, String ciphertext,
                                               String iv, String type, String clientId,
                                               Long epoch, Long recipientId) {
-        return new SendMessageCommand(conversationId, ciphertext, iv, type, clientId,
+        return new SendMessageCommand(conversationId, ciphertext, iv, MessageType.fromWire(type), clientId,
                 epoch, recipientId);
     }
 

@@ -1,5 +1,6 @@
 package com.kiwi.server;
 
+import com.kiwi.server.model.MessageType;
 import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
@@ -216,20 +217,20 @@ class SyncIntegrationTest {
 
     private static SendMessageCommand text(long conversationId, String ciphertext,
                                            String clientMsgId) {
-        return new SendMessageCommand(conversationId, ciphertext, "iv", "TEXT",
+        return new SendMessageCommand(conversationId, ciphertext, "iv", MessageType.TEXT,
                 clientMsgId, null, null);
     }
 
     private static SendMessageCommand groupText(long conversationId, String ciphertext,
                                                 String clientMsgId, long epoch) {
-        return new SendMessageCommand(conversationId, ciphertext, "iv", "TEXT",
+        return new SendMessageCommand(conversationId, ciphertext, "iv", MessageType.TEXT,
                 clientMsgId, epoch, null);
     }
 
     private static SendMessageCommand senderKey(long conversationId, String ciphertext,
                                                 String clientMsgId, long epoch,
                                                 long recipientId) {
-        return new SendMessageCommand(conversationId, ciphertext, "iv", "SENDER_KEY",
+        return new SendMessageCommand(conversationId, ciphertext, "iv", MessageType.SENDER_KEY,
                 clientMsgId, epoch, recipientId);
     }
 

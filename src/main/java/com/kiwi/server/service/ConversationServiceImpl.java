@@ -1,5 +1,6 @@
 package com.kiwi.server.service;
 
+import com.kiwi.server.model.MemberRole;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
 import com.kiwi.server.dao.GroupInviteCodeDao;
@@ -65,16 +66,16 @@ public final class ConversationServiceImpl implements ConversationService {
                     .orElse(null);
             if (existing != null) {
                 return details(existing, List.of(low, high),
-                        ConversationMember.ROLE_MEMBER);
+                        MemberRole.MEMBER);
             }
 
             DirectConversation conversation = conversationDao.insertDirect(low, high);
             conversationDao.addMember(conversation.getConversationId(), low,
-                    ConversationMember.ROLE_MEMBER, 0L);
+                    MemberRole.MEMBER, 0L);
             conversationDao.addMember(conversation.getConversationId(), high,
-                    ConversationMember.ROLE_MEMBER, 0L);
+                    MemberRole.MEMBER, 0L);
             return details(conversation, List.of(low, high),
-                    ConversationMember.ROLE_MEMBER);
+                    MemberRole.MEMBER);
         });
         publishChanged(details, "CREATED");
         return details;
@@ -89,9 +90,9 @@ public final class ConversationServiceImpl implements ConversationService {
             requireActive(userDao.lockById(callerId).orElse(null));
             GroupConversation conversation = conversationDao.insertGroup(meta);
             conversationDao.addMember(conversation.getConversationId(), callerId,
-                    ConversationMember.ROLE_OWNER, 0L);
+                    MemberRole.OWNER, 0L);
             return details(conversation, List.of(callerId),
-                    ConversationMember.ROLE_OWNER);
+                    MemberRole.OWNER);
         });
         publishChanged(details, "CREATED");
         return details;
@@ -182,7 +183,7 @@ public final class ConversationServiceImpl implements ConversationService {
                     .filter(candidate -> !candidate.isDeleted())
                     .orElseThrow(() -> new NotFoundException("User not found"));
             boolean added = conversationDao.addMember(conversationId, target.getId(),
-                    ConversationMember.ROLE_MEMBER, conversation.getLastMsgId());
+                    MemberRole.MEMBER, conversation.getLastMsgId());
             if (!added) {
                 throw new ConflictException("Already a member");
             }
@@ -327,7 +328,7 @@ public final class ConversationServiceImpl implements ConversationService {
     }
 
     private static ConversationDetails details(Conversation conversation,
-                                               List<Long> memberIds, String role) {
+                                               List<Long> memberIds, MemberRole role) {
         return new ConversationDetails(conversation, memberIds, role);
     }
 

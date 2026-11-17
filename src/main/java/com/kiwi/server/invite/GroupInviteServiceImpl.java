@@ -1,5 +1,6 @@
 package com.kiwi.server.invite;
 
+import com.kiwi.server.model.MemberRole;
 import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
@@ -111,14 +112,14 @@ public final class GroupInviteServiceImpl implements GroupInviteService {
 
             long joinPoint = conversation.getLastMsgId();
             if (!conversationDao.addMember(invite.getConversationId(), callerId,
-                    ConversationMember.ROLE_MEMBER, joinPoint)) {
+                    MemberRole.MEMBER, joinPoint)) {
                 throw new ConflictException("Already a member");
             }
             long epoch = conversationDao.bumpEpoch(invite.getConversationId());
             conversation.setEpoch(epoch);
             return new JoinOutcome(details(conversation,
                     conversationDao.findMemberIds(invite.getConversationId()),
-                    ConversationMember.ROLE_MEMBER), true);
+                    MemberRole.MEMBER), true);
         });
 
         if (outcome.joined()) {
@@ -169,7 +170,7 @@ public final class GroupInviteServiceImpl implements GroupInviteService {
     }
 
     private static ConversationDetails details(Conversation conversation,
-                                               List<Long> memberIds, String role) {
+                                               List<Long> memberIds, MemberRole role) {
         return new ConversationDetails(conversation, memberIds, role);
     }
 }

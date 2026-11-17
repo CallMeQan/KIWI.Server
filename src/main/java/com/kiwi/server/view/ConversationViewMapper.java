@@ -27,7 +27,7 @@ public final class ConversationViewMapper {
         return new ConversationResponse(conversation.getConversationId(),
                 conversation.getType(), conversation.getEncryptedMeta(),
                 conversation.getCreatedAt(), List.copyOf(details.getMemberIds()),
-                details.getMyRole(), conversation.getEpoch(),
+                details.getMyRole().name(), conversation.getEpoch(),
                 conversation.getLastMsgId());
     }
 }

@@ -1,5 +1,6 @@
 package com.kiwi.server;
 
+import com.kiwi.server.model.MemberRole;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -132,7 +133,7 @@ class ConversationHttpIntegrationTest {
         JsonObject directData = data(direct);
         long directId = directData.get("conversationId").getAsLong();
         assertEquals("DIRECT", directData.get("type").getAsString());
-        assertEquals(ConversationMember.ROLE_MEMBER,
+        assertEquals(MemberRole.MEMBER.name(),
                 directData.get("myRole").getAsString());
         assertEquals(2, directData.getAsJsonArray("memberIds").size());
         assertTrue(directData.get("encryptedMeta").isJsonNull());
@@ -152,11 +153,11 @@ class ConversationHttpIntegrationTest {
         JsonObject groupData = data(group);
         long groupId = groupData.get("conversationId").getAsLong();
         assertEquals("GROUP", groupData.get("type").getAsString());
-        assertEquals(ConversationMember.ROLE_OWNER, groupData.get("myRole").getAsString());
+        assertEquals(MemberRole.OWNER.name(), groupData.get("myRole").getAsString());
         assertEquals(meta, groupData.get("encryptedMeta").getAsString());
 
         conversationDao.addMember(groupId, bobId,
-                ConversationMember.ROLE_MEMBER, 0L);
+                MemberRole.MEMBER, 0L);
         assertEquals(200, get("/api/conversations/" + groupId, bobToken).statusCode());
         assertEquals(403, put("/api/conversations/" + groupId + "/meta", bobToken,
                 JsonUtil.json("encryptedMeta", "bob-meta")).statusCode());

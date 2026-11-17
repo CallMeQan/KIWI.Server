@@ -1,5 +1,6 @@
 package com.kiwi.server.dao;
 
+import com.kiwi.server.model.MemberRole;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.model.Conversation;
 import com.kiwi.server.model.ConversationMember;
@@ -214,7 +215,7 @@ public final class ConversationDaoImpl implements ConversationDao {
     }
 
     @Override
-    public boolean addMember(long conversationId, long userId, String role,
+    public boolean addMember(long conversationId, long userId, MemberRole role,
                              long historyFloorMsgId) {
         logger.debug("Adding conversation member conversationId={} userId={}",
                 conversationId, userId);
@@ -223,7 +224,7 @@ public final class ConversationDaoImpl implements ConversationDao {
                          connection.prepareStatement(ADD_MEMBER_SQL)) {
                 statement.setLong(1, conversationId);
                 statement.setLong(2, userId);
-                statement.setString(3, role);
+                statement.setString(3, role.name());
                 statement.setLong(4, historyFloorMsgId);
                 return statement.executeUpdate() == 1;
             }
@@ -418,7 +419,7 @@ public final class ConversationDaoImpl implements ConversationDao {
         ConversationMember member = new ConversationMember();
         member.setConversationId(resultSet.getLong("conversation_id"));
         member.setUserId(resultSet.getLong("user_id"));
-        member.setRole(resultSet.getString("role"));
+        member.setRole(MemberRole.valueOf(resultSet.getString("role")));
         member.setJoinedAt(JdbcUtil.toInstant(
                 resultSet.getObject("joined_at", OffsetDateTime.class)));
         member.setHistoryFloorMsgId(resultSet.getLong("history_floor_msg_id"));
