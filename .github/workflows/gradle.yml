@@ -52,3 +52,11 @@ jobs:
         KIWI_JWT_SECRET: ci-only-jwt-secret-0123456789abcdef
     - name: Build and test with Gradle Wrapper
       run: ./gradlew build
+
+    # Keep the HTML test report so a failing run can be inspected.
+    - name: Upload test report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: test-report
+        path: build/reports/tests/test
