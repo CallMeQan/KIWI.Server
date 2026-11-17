@@ -1,5 +1,6 @@
 package com.kiwi.server;
 
+import com.kiwi.server.model.MemberRole;
 import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
@@ -166,7 +167,7 @@ class GroupInviteCodeDaoIntegrationTest {
     private long createGroup(long ownerId) {
         GroupConversation conversation = conversationDao.insertGroup("group-meta");
         conversationDao.addMember(conversation.getConversationId(), ownerId,
-                ConversationMember.ROLE_OWNER, 0L);
+                MemberRole.OWNER, 0L);
         conversationIds.add(conversation.getConversationId());
         return conversation.getConversationId();
     }

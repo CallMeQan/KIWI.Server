@@ -1,5 +1,6 @@
 package com.kiwi.server;
 
+import com.kiwi.server.model.MemberRole;
 import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.dao.ConversationDao;
@@ -114,7 +115,7 @@ class ConversationServiceIntegrationTest {
         assertEquals(DirectConversation.TYPE, first.getConversation().getType());
         assertEquals(List.of(Math.min(aliceId, bobId), Math.max(aliceId, bobId)),
                 first.getMemberIds());
-        assertEquals(ConversationMember.ROLE_MEMBER, first.getMyRole());
+        assertEquals(MemberRole.MEMBER, first.getMyRole());
         assertEquals(1L, countDirectConversations());
 
         Conversation loaded = conversationDao.findById(conversationId).orElseThrow();
@@ -158,7 +159,7 @@ class ConversationServiceIntegrationTest {
 
         assertTrue(created.getConversation() instanceof GroupConversation);
         assertEquals(GroupConversation.TYPE, created.getConversation().getType());
-        assertEquals(ConversationMember.ROLE_OWNER, created.getMyRole());
+        assertEquals(MemberRole.OWNER, created.getMyRole());
         assertEquals(List.of(aliceId), created.getMemberIds());
         assertEquals(originalMeta, created.getConversation().getEncryptedMeta());
 
@@ -179,7 +180,7 @@ class ConversationServiceIntegrationTest {
         conversationService.addMember(aliceId, conversationId, bobId);
 
         ConversationDetails bobView = conversationService.get(bobId, conversationId);
-        assertEquals(ConversationMember.ROLE_MEMBER, bobView.getMyRole());
+        assertEquals(MemberRole.MEMBER, bobView.getMyRole());
         assertEquals(List.of(Math.min(aliceId, bobId), Math.max(aliceId, bobId)),
                 bobView.getMemberIds());
 

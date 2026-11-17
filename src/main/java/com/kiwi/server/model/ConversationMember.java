@@ -6,12 +6,10 @@ import java.time.Instant;
  * Membership row plus per-member delivery state.
  */
 public class ConversationMember {
-    public static final String ROLE_OWNER = "OWNER";
-    public static final String ROLE_MEMBER = "MEMBER";
 
     private long conversationId;
     private long userId;
-    private String role;
+    private MemberRole role;
     private Instant joinedAt;
     private long historyFloorMsgId;
     private Instant lastReadAt;
@@ -32,16 +30,16 @@ public class ConversationMember {
         this.userId = userId;
     }
 
-    public String getRole() {
+    public MemberRole getRole() {
         return role;
     }
 
-    public void setRole(String role) {
+    public void setRole(MemberRole role) {
         this.role = role;
     }
 
     public boolean isOwner() {
-        return ROLE_OWNER.equals(role);
+        return role == MemberRole.OWNER;
     }
 
     public Instant getJoinedAt() {

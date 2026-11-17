@@ -1,5 +1,6 @@
 package com.kiwi.server.dto;
 
+import com.kiwi.server.model.MessageType;
 import com.kiwi.server.model.Message;
 import com.kiwi.server.model.SendResult;
 
@@ -54,7 +55,7 @@ public class WsEnvelope {
         envelope.clientMsgId = message.getClientMsgId();
         envelope.ciphertext = message.getCiphertext();
         envelope.iv = message.getIv();
-        envelope.messageType = message.getMessageType();
+        envelope.messageType = message.getMessageType() == null ? null : message.getMessageType().name();
         envelope.createdAt = message.getCreatedAt();
         return envelope;
     }

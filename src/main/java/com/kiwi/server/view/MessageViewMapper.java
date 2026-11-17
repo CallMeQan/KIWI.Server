@@ -1,5 +1,6 @@
 package com.kiwi.server.view;
 
+import com.kiwi.server.model.MessageType;
 import com.kiwi.server.dto.MessagePageResponse;
 import com.kiwi.server.dto.MessageResponse;
 import com.kiwi.server.dto.SendMessageResponse;
@@ -22,7 +23,7 @@ public final class MessageViewMapper {
         Objects.requireNonNull(message, "message");
         return new MessageResponse(message.getMessageId(), message.getMessageId(),
                 message.getConversationId(), message.getSenderId(),
-                message.getMessageType(), message.getRecipientId(), message.getEpoch(),
+                typeName(message), message.getRecipientId(), message.getEpoch(),
                 message.getCiphertext(), message.getIv(), message.getClientMsgId(),
                 message.getCreatedAt());
     }
@@ -41,5 +42,10 @@ public final class MessageViewMapper {
             messages.add(toResponse(message));
         }
         return new MessagePageResponse(messages, page.nextCursor(), page.hasMore());
+    }
+
+    /** The wire text of the message kind; a message without a kind (not possible from the database) maps to null. */
+    private static String typeName(Message message) {
+        return message.getMessageType() == null ? null : message.getMessageType().name();
     }
 }

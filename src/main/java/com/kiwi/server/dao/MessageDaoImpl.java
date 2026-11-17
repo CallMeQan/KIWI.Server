@@ -1,5 +1,6 @@
 package com.kiwi.server.dao;
 
+import com.kiwi.server.model.MessageType;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.model.Message;
 import com.kiwi.server.util.JdbcUtil;
@@ -100,7 +101,7 @@ public final class MessageDaoImpl implements MessageDao {
                 }
                 statement.setString(5, message.getCiphertext());
                 statement.setString(6, message.getIv());
-                statement.setString(7, message.getMessageType());
+                statement.setString(7, message.getMessageType().name());
                 statement.setString(8, message.getClientMsgId());
                 try (ResultSet resultSet = statement.executeQuery()) {
                     if (!resultSet.next()) {
@@ -173,7 +174,7 @@ public final class MessageDaoImpl implements MessageDao {
         message.setEpoch(resultSet.wasNull() ? null : epoch);
         message.setCiphertext(resultSet.getString("ciphertext"));
         message.setIv(resultSet.getString("iv"));
-        message.setMessageType(resultSet.getString("msg_type"));
+        message.setMessageType(MessageType.valueOf(resultSet.getString("msg_type")));
         message.setClientMsgId(resultSet.getString("client_msg_id"));
         message.setCreatedAt(JdbcUtil.toInstant(
                 resultSet.getObject("created_at", OffsetDateTime.class)));

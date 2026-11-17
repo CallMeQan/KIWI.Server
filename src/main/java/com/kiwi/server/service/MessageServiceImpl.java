@@ -26,8 +26,6 @@ public final class MessageServiceImpl implements MessageService {
     private static final int MAX_IV_CHARS = 64;
     private static final int MAX_CLIENT_MSG_ID_CHARS = 64;
     private static final int MAX_LIMIT = 1000;
-    private static final List<String> MESSAGE_TYPES =
-            List.of("TEXT", "SENDER_KEY", "FILE_KEY");
 
     private final Database database;
     private final ConversationDao conversationDao;
@@ -183,7 +181,7 @@ public final class MessageServiceImpl implements MessageService {
 
     private void validateRecipient(Conversation conversation, long senderId,
                                    SendMessageCommand command) {
-        if (!"SENDER_KEY".equals(command.messageType())) {
+        if (!command.messageType().isAddressedToOneRecipient()) {
             if (command.recipientId() != null) {
                 throw new ValidationException(
                         "recipientId is only allowed for SENDER_KEY messages");
@@ -221,8 +219,7 @@ public final class MessageServiceImpl implements MessageService {
         if (command.iv().length() > MAX_IV_CHARS) {
             throw new ValidationException("iv is too large");
         }
-        if (command.messageType() == null
-                || !MESSAGE_TYPES.contains(command.messageType())) {
+        if (command.messageType() == null) {
             throw new ValidationException("Invalid messageType");
         }
         if (command.clientMsgId() == null || command.clientMsgId().isBlank()

@@ -1,5 +1,6 @@
 package com.kiwi.server.ws;
 
+import com.kiwi.server.model.MessageType;
 import com.kiwi.server.model.Message;
 import org.eclipse.jetty.websocket.api.Session;
 import org.junit.jupiter.api.Test;
@@ -55,7 +56,7 @@ class WsSessionRegistryTest {
             message.setConversationId(3L);
             message.setCiphertext("opaque");
             message.setIv("iv");
-            message.setMessageType("TEXT");
+            message.setMessageType(MessageType.TEXT);
             message.setClientMsgId("client-1");
             message.setCreatedAt(Instant.now());
 

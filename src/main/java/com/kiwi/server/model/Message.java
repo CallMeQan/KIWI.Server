@@ -13,7 +13,7 @@ public class Message {
     private Long epoch;
     private String ciphertext;
     private String iv;
-    private String messageType;
+    private MessageType messageType;
     private String clientMsgId;
     private Instant createdAt;
 
@@ -73,11 +73,11 @@ public class Message {
         this.iv = iv;
     }
 
-    public String getMessageType() {
+    public MessageType getMessageType() {
         return messageType;
     }
 
-    public void setMessageType(String messageType) {
+    public void setMessageType(MessageType messageType) {
         this.messageType = messageType;
     }
 
