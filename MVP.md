@@ -33,7 +33,7 @@ Implemented:
 - WebSocket push/ACK with sender, recipient, epoch, sequence.
 - Encrypted file blobs with single-use delivery tokens.
 - Uniform JSON envelope and central error mapping.
-- Versioned migrations `V1`–`V3`, JUnit 5 suite.
+- Versioned migrations `V1`–`V4`, JUnit 5 suite.
 
 Out of scope:
 
