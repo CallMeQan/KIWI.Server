@@ -44,7 +44,11 @@ jobs:
       uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
     # The tests expect the schema to exist, so create it first (same as `./gradlew migrate` locally).
     - name: Apply database migrations
-      run: ./gradlew migrate
+      # The app reads config through dotenv, which fails if no .env file exists
+      # (the Dockerfile does the same `touch .env`). Real environment variables still win.
+      run: |
+        touch .env
+        ./gradlew migrate
       env:
         KIWI_DB_URL: jdbc:postgresql://localhost:5432/kiwi_test
         KIWI_DB_USER: kiwi
