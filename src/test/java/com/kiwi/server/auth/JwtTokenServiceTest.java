@@ -1,7 +1,5 @@
 package com.kiwi.server.auth;
 
-import com.kiwi.server.auth.services.JwtTokenService;
-import com.kiwi.server.auth.records.ParsedToken;
 import com.kiwi.server.exception.UnauthorizedException;
 import org.junit.jupiter.api.Test;
 

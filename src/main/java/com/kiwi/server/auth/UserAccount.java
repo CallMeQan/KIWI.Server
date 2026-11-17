@@ -1,4 +1,4 @@
-package com.kiwi.server.auth.records;
+package com.kiwi.server.auth;
 
 import com.kiwi.server.model.Profile;
 import com.kiwi.server.model.User;

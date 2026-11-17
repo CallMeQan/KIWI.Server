@@ -1,7 +1,7 @@
 package com.kiwi.server.view;
 
-import com.kiwi.server.auth.records.LoginResult;
-import com.kiwi.server.auth.records.UserAccount;
+import com.kiwi.server.auth.LoginResult;
+import com.kiwi.server.auth.UserAccount;
 import com.kiwi.server.dto.AuthResponse;
 import com.kiwi.server.dto.UserResponse;
 import com.kiwi.server.model.Profile;

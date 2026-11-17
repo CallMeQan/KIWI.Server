@@ -4,7 +4,7 @@ import com.kiwi.server.model.MessageType;
 import com.kiwi.server.model.SendResult;
 import com.google.gson.JsonParseException;
 import com.kiwi.server.auth.AuthService;
-import com.kiwi.server.auth.records.AuthenticatedUser;
+import com.kiwi.server.auth.AuthenticatedUser;
 import com.kiwi.server.dto.WsEnvelope;
 import com.kiwi.server.exception.ApiException;
 import com.kiwi.server.service.MessageService;

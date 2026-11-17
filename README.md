@@ -4,7 +4,7 @@ Server half of a simple end-to-end encrypted (E2EE) messenger. The server
 authenticates users, relays opaque ciphertext, stores messages for offline
 sync, and never receives plaintext or private keys.
 
-This is the server-side implementation of `expected_flow.md`. Detailed
+This is the KIWI server. Detailed
 documentation lives in [`docs/README.md`](docs/README.md).
 
 ## Stack

@@ -1,6 +1,5 @@
 package com.kiwi.server.auth;
 
-import com.kiwi.server.auth.records.AuthenticatedUser;
 import com.kiwi.server.exception.GlobalExceptionHandler;
 import com.kiwi.server.exception.UnauthorizedException;
 import com.kiwi.server.util.HttpUtil;

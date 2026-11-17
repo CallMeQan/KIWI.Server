@@ -2,8 +2,8 @@ package com.kiwi.server.http;
 
 import com.kiwi.server.auth.AuthFilter;
 import com.kiwi.server.auth.AuthService;
-import com.kiwi.server.auth.records.LoginResult;
-import com.kiwi.server.auth.records.UserAccount;
+import com.kiwi.server.auth.LoginResult;
+import com.kiwi.server.auth.UserAccount;
 import com.kiwi.server.dto.ApiResponse;
 import com.kiwi.server.dto.LoginRequest;
 import com.kiwi.server.dto.RegisterRequest;
