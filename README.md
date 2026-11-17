@@ -135,6 +135,7 @@ Protected routes require `Authorization: Bearer <jwt>`. File upload uses
 | POST | `/api/auth/login` | JWT |
 | POST | `/api/auth/logout` | Revoke session |
 | GET | `/api/auth/me` | Current account |
+| GET | `/api/users/search?username=` | Exact user lookup by username |
 | PUT | `/api/keys/bundle` | Replace caller's two public keys |
 | GET | `/api/keys/bundle/{userId}` | Fetch another user's bundle |
 | POST | `/api/conversations/direct` | Idempotent 1:1 conversation |

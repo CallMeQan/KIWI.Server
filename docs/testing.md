@@ -35,6 +35,7 @@ migrations; never point them at production data.
 | `DatabaseConnectionTest`, `ExpectedFlowSchemaTest`, `config.SchemaMigratorTest` | Connectivity, final schema shape, migration idempotency |
 | `AuthDaoIntegrationTest`, `auth.AuthServiceIntegrationTest`, `auth.JwtTokenServiceTest`, `auth.BCryptPasswordHasherTest`, `auth.AuthValidatorTest` | Registration, login, sessions, JWT, password rules |
 | `AuthHttpIntegrationTest`, `auth.AuthFilterTest`, `auth.AuthSerializationTest` | Auth endpoints, public routes, response shapes |
+| `UserServiceIntegrationTest`, `UserSearchHttpIntegrationTest` | Exact username lookup, case sensitivity, soft-delete filtering, query validation, response shape |
 | `KeyBundleIntegrationTest`, `KeyHttpIntegrationTest`, `view.KeyViewMapperTest`, `service.KeyValidatorTest` | Two-key bundle storage, rotation, fetch |
 | `ConversationServiceIntegrationTest`, `ConversationHttpIntegrationTest`, `view.ConversationViewMapperTest` | Direct/group lifecycle, owner rules, epoch bumps, add/kick/leave/delete, invite routes |
 | `invite.InviteCodeGeneratorTest`, `GroupInviteCodeDaoIntegrationTest`, `GroupInviteServiceIntegrationTest` | Invite code shape/hash, one-active persistence, mint/revoke/join, expiry, epoch bump, kick revocation |

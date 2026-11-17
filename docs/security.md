@@ -64,6 +64,7 @@ Those packages are outside the content-crypto scan by design.
 | Kick member | Group owner; target cannot be an owner |
 | Delete group | Group owner |
 | Leave | Member; owner only when last member |
+| Search user by exact username | Authenticated user |
 | Fetch key bundle | Authenticated user |
 | Upload/download file | Authenticated user; upload uses a delivery token |
 | Health | Public |

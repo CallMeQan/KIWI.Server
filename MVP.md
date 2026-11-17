@@ -106,6 +106,7 @@ All routes are under `/api`; responses use
 | POST | `/api/auth/login` |
 | POST | `/api/auth/logout` |
 | GET | `/api/auth/me` |
+| GET | `/api/users/search?username=` |
 | PUT | `/api/keys/bundle` |
 | GET | `/api/keys/bundle/{userId}` |
 | GET | `/api/keys/{userId}` (alias) |

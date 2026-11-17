@@ -11,6 +11,7 @@ Every server feature, its entry point, and the document that covers it.
 | Log in, revoke older session | `POST /api/auth/login` | [Auth](../api/auth.md) |
 | Log out current session | `POST /api/auth/logout` | [Auth](../api/auth.md) |
 | Read current account | `GET /api/auth/me` | [Auth](../api/auth.md) |
+| Search user by exact username | `GET /api/users/search` | [Users](../api/users.md) |
 | Upload or rotate key bundle | `PUT /api/keys/bundle` | [Keys](../api/keys.md) |
 | Fetch key bundle | `GET /api/keys/bundle/{userId}` | [Keys](../api/keys.md) |
 | Fetch key bundle alias | `GET /api/keys/{userId}` | [Keys](../api/keys.md) |
@@ -40,6 +41,7 @@ Every server feature, its entry point, and the document that covers it.
 | Bearer authentication | JWT signature, issuer, expiry, and server session checked on every protected request | [Security](../security.md) |
 | Public route allowlist | Health, register, login, and exact file-upload route | [Security](../security.md) |
 | Single active session | Login revokes older sessions and closes old sockets | [Auth](../api/auth.md) |
+| Exact user search | Authenticated, case-sensitive username lookup; returns only `userId` and `username` | [Users](../api/users.md) |
 | Sender attribution | Sender always comes from the authenticated session | [Messages](../api/messages.md) |
 | Message types | `TEXT`, `FILE_KEY`, `SENDER_KEY` only | [Messages](../api/messages.md) |
 | Group epoch rule | Required for group sends; accept `epoch <= current`; reject future with `409` | [Messages](../api/messages.md) |

@@ -35,6 +35,7 @@ import com.kiwi.server.http.KeyBundleServlet;
 import com.kiwi.server.http.MessageServlet;
 import com.kiwi.server.http.NotFoundServlet;
 import com.kiwi.server.http.SyncServlet;
+import com.kiwi.server.http.UserServlet;
 import com.kiwi.server.invite.GroupInviteService;
 import com.kiwi.server.invite.GroupInviteServiceImpl;
 import com.kiwi.server.service.ConversationService;
@@ -45,6 +46,8 @@ import com.kiwi.server.service.KeyService;
 import com.kiwi.server.service.KeyServiceImpl;
 import com.kiwi.server.service.MessageService;
 import com.kiwi.server.service.MessageServiceImpl;
+import com.kiwi.server.service.UserService;
+import com.kiwi.server.service.UserServiceImpl;
 import com.kiwi.server.ws.WsServlet;
 import com.kiwi.server.ws.WsSessionRegistry;
 import jakarta.servlet.DispatcherType;
@@ -111,6 +114,7 @@ public final class Main {
                 config.getTokenTtlMinutes());
         authServiceImpl.setSessionListener(wsSessionRegistry);
         KeyService keyService = new KeyServiceImpl(keyBundleDao);
+        UserService userService = new UserServiceImpl(userDao);
         ConversationService conversationService = new ConversationServiceImpl(
                 database, conversationDao, userDao, groupInviteCodeDao, wsSessionRegistry);
         GroupInviteService groupInviteService = new GroupInviteServiceImpl(database,
@@ -137,6 +141,10 @@ public final class Main {
         If user forget password = lost account forever, true E2EE server blind
          */
         context.addServlet(new ServletHolder(new AuthServlet(authServiceImpl)), "/api/auth/*");
+
+        // Users: GET /api/users/search?username=<exact>
+        context.addServlet(new ServletHolder(new UserServlet(userService)),
+                "/api/users/*");
 
         // Conversations: direct/group create, list, get, owner metadata update.
         context.addServlet(new ServletHolder(new ConversationServlet(

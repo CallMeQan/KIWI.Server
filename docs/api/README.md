@@ -105,6 +105,7 @@ Message reads and sync use the same page shape:
 ## Related docs
 
 - [Auth](auth.md)
+- [Users](users.md)
 - [Keys](keys.md)
 - [Conversations](conversations.md)
 - [Messages](messages.md)
