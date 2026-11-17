@@ -1,7 +1,7 @@
 package com.kiwi.server.ws;
 
-import com.kiwi.server.auth.AuthService;
-import com.kiwi.server.auth.AuthenticatedUser;
+import com.kiwi.server.service.auth.AuthService;
+import com.kiwi.server.service.auth.AuthenticatedUser;
 import com.kiwi.server.http.BaseServlet;
 import com.kiwi.server.service.MessageService;
 import jakarta.servlet.http.HttpServletRequest;

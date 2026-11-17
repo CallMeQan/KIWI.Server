@@ -1,5 +1,6 @@
 package com.kiwi.server;
 
+import com.kiwi.server.util.JsonUtil;
 import com.kiwi.server.model.MemberRole;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;

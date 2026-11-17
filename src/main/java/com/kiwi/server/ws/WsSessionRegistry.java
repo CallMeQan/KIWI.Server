@@ -1,7 +1,6 @@
 package com.kiwi.server.ws;
 
-import com.kiwi.server.auth.AuthSessionListener;
-import com.kiwi.server.dto.WsEnvelope;
+import com.kiwi.server.service.auth.AuthSessionListener;
 import com.kiwi.server.model.Message;
 import com.kiwi.server.service.ConversationEventPublisher;
 import com.kiwi.server.service.MessageEventPublisher;

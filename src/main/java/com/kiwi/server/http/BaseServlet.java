@@ -1,9 +1,7 @@
 package com.kiwi.server.http;
 
 import com.google.gson.JsonParseException;
-import com.kiwi.server.auth.AuthFilter;
-import com.kiwi.server.dto.ApiResponse;
-import com.kiwi.server.exception.GlobalExceptionHandler;
+import com.kiwi.server.dto.response.ApiResponse;
 import com.kiwi.server.exception.MethodNotAllowedException;
 import com.kiwi.server.exception.PayloadTooLargeException;
 import com.kiwi.server.exception.UnauthorizedException;

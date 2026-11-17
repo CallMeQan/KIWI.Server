@@ -1,6 +1,6 @@
 package com.kiwi.server.http;
 
-import com.kiwi.server.dto.ApiResponse;
+import com.kiwi.server.dto.response.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 

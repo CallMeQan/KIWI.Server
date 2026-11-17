@@ -4,7 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
-import com.kiwi.server.delivery.TokenHasher;
+import com.kiwi.server.service.delivery.TokenHasher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

@@ -8,7 +8,7 @@ import com.kiwi.server.dao.DeliveryTokenDao;
 import com.kiwi.server.dao.DeliveryTokenDaoImpl;
 import com.kiwi.server.dao.FileAttachmentDao;
 import com.kiwi.server.dao.FileAttachmentDaoImpl;
-import com.kiwi.server.delivery.TokenHasher;
+import com.kiwi.server.service.delivery.TokenHasher;
 import com.kiwi.server.model.FileAttachment;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

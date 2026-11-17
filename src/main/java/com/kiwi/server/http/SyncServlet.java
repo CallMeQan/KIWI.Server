@@ -1,11 +1,11 @@
 package com.kiwi.server.http;
 
-import com.kiwi.server.dto.ApiResponse;
-import com.kiwi.server.dto.MessagePageResponse;
+import com.kiwi.server.dto.response.ApiResponse;
+import com.kiwi.server.dto.response.MessagePageResponse;
 import com.kiwi.server.exception.ValidationException;
 import com.kiwi.server.model.MessagePage;
 import com.kiwi.server.service.MessageService;
-import com.kiwi.server.view.MessageViewMapper;
+import com.kiwi.server.dto.mapper.MessageViewMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 

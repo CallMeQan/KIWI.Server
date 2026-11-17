@@ -1,15 +1,14 @@
 package com.kiwi.server.http;
 
-import com.kiwi.server.auth.AuthFilter;
-import com.kiwi.server.auth.AuthService;
-import com.kiwi.server.auth.LoginResult;
-import com.kiwi.server.auth.UserAccount;
-import com.kiwi.server.dto.ApiResponse;
-import com.kiwi.server.dto.LoginRequest;
-import com.kiwi.server.dto.RegisterRequest;
+import com.kiwi.server.service.auth.AuthService;
+import com.kiwi.server.service.auth.LoginResult;
+import com.kiwi.server.service.auth.UserAccount;
+import com.kiwi.server.dto.response.ApiResponse;
+import com.kiwi.server.dto.request.LoginRequest;
+import com.kiwi.server.dto.request.RegisterRequest;
 import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.exception.UnauthorizedException;
-import com.kiwi.server.view.AuthViewMapper;
+import com.kiwi.server.dto.mapper.AuthViewMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 

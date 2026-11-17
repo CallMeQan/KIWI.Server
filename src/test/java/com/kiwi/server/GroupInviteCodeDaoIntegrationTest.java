@@ -10,7 +10,7 @@ import com.kiwi.server.dao.GroupInviteCodeDaoImpl;
 import com.kiwi.server.dao.UserDao;
 import com.kiwi.server.dao.UserDaoImpl;
 import com.kiwi.server.exception.DataAccessException;
-import com.kiwi.server.invite.InviteCodeGenerator;
+import com.kiwi.server.service.invite.InviteCodeGenerator;
 import com.kiwi.server.model.ConversationMember;
 import com.kiwi.server.model.GroupConversation;
 import com.kiwi.server.model.GroupInviteCode;

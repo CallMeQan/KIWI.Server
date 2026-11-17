@@ -1,12 +1,12 @@
 package com.kiwi.server.http;
 
-import com.kiwi.server.dto.ApiResponse;
-import com.kiwi.server.dto.KeyBundleRequest;
+import com.kiwi.server.dto.response.ApiResponse;
+import com.kiwi.server.dto.request.KeyBundleRequest;
 import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.exception.ValidationException;
 import com.kiwi.server.model.KeyBundle;
 import com.kiwi.server.service.KeyService;
-import com.kiwi.server.view.KeyViewMapper;
+import com.kiwi.server.dto.mapper.KeyViewMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 

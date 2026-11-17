@@ -2,7 +2,7 @@ package com.kiwi.server;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.kiwi.server.auth.JwtTokenService;
+import com.kiwi.server.service.auth.JwtTokenService;
 import com.kiwi.server.config.AppConfig;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.util.JsonUtil;

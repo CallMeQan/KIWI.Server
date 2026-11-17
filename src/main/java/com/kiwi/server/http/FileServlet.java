@@ -1,10 +1,10 @@
 package com.kiwi.server.http;
 
-import com.kiwi.server.delivery.DeliveryTokenService;
-import com.kiwi.server.delivery.IssuedDeliveryToken;
-import com.kiwi.server.dto.ApiResponse;
-import com.kiwi.server.dto.DeliveryTokenResponse;
-import com.kiwi.server.dto.FileUploadResponse;
+import com.kiwi.server.service.delivery.DeliveryTokenService;
+import com.kiwi.server.service.delivery.IssuedDeliveryToken;
+import com.kiwi.server.dto.response.ApiResponse;
+import com.kiwi.server.dto.response.DeliveryTokenResponse;
+import com.kiwi.server.dto.response.FileUploadResponse;
 import com.kiwi.server.exception.InvalidDeliveryTokenException;
 import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.exception.PayloadTooLargeException;
