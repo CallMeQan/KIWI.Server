@@ -1,6 +1,7 @@
 package com.kiwi.server.ws;
 
 import com.kiwi.server.model.MessageType;
+import com.kiwi.server.model.SendResult;
 import com.google.gson.JsonParseException;
 import com.kiwi.server.auth.AuthService;
 import com.kiwi.server.auth.records.AuthenticatedUser;
@@ -12,7 +13,6 @@ import com.kiwi.server.util.JsonUtil;
 import org.eclipse.jetty.websocket.api.Callback;
 import org.eclipse.jetty.websocket.api.Session;
 
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,9 +32,9 @@ public final class ChatWebSocket implements Session.Listener.AutoDemanding {
 
     ChatWebSocket(AuthService authService, MessageService messageService,
                   WsSessionRegistry registry, AuthenticatedUser user, String token) {
-        this.authService = Objects.requireNonNull(authService, "authService");
-        this.messageService = Objects.requireNonNull(messageService, "messageService");
-        this.registry = Objects.requireNonNull(registry, "registry");
+        this.authService = authService;
+        this.messageService = messageService;
+        this.registry = registry;
         this.user = user;
         this.token = token;
     }
@@ -68,10 +68,13 @@ public final class ChatWebSocket implements Session.Listener.AutoDemanding {
             return;
         }
 
-        switch (envelope.getType()) {
-            case "PING" -> registry.send(wsSession, WsEnvelope.pong());
-            case "MESSAGE" -> handleMessage(envelope);
-            default -> registry.send(wsSession,
+        String type = envelope.getType();
+        if (type.equals("PING")) {
+            registry.send(wsSession, WsEnvelope.pong());
+        } else if (type.equals("MESSAGE")) {
+            handleMessage(envelope);
+        } else {
+            registry.send(wsSession,
                     WsEnvelope.error("Unsupported envelope type", envelope.getClientMsgId()));
         }
     }
@@ -92,7 +95,7 @@ public final class ChatWebSocket implements Session.Listener.AutoDemanding {
         }
 
         try {
-            var result = messageService.send(user.userId(), wsSession.connectionId(),
+            SendResult result = messageService.send(user.userId(), wsSession.connectionId(),
                     new SendMessageCommand(envelope.getConversationId(),
                             envelope.getCiphertext(), envelope.getIv(),
                             MessageType.fromWire(envelope.getMessageType()), envelope.getClientMsgId(),
@@ -127,8 +130,6 @@ public final class ChatWebSocket implements Session.Listener.AutoDemanding {
 
     @Override
     public void onWebSocketError(Throwable error) {
-        logger.debug("WebSocket error userId={} error={}",
-                user == null ? 0L : user.userId(), error.getClass().getSimpleName());
         if (wsSession != null) {
             registry.unregister(wsSession);
             wsSession = null;

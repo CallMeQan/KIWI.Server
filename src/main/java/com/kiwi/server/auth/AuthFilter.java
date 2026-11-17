@@ -13,7 +13,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
-import java.util.Objects;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,7 +44,7 @@ public final class AuthFilter implements Filter {
     private final AuthService authService;
 
     public AuthFilter(AuthService authService) {
-        this.authService = Objects.requireNonNull(authService, "authService");
+        this.authService = authService;
     }
 
     @Override
@@ -55,7 +54,6 @@ public final class AuthFilter implements Filter {
         HttpServletResponse res = (HttpServletResponse) response;
 
         if ("OPTIONS".equalsIgnoreCase(req.getMethod()) || isPublic(req)) {
-            logger.debug("Public route {} {}", req.getMethod(), req.getRequestURI());
             chain.doFilter(request, response);
             return;
         }
@@ -75,7 +73,6 @@ public final class AuthFilter implements Filter {
         } catch (RuntimeException e) {
             logger.info("Rejected bearer authentication for {} {}",
                     req.getMethod(), req.getRequestURI());
-            logger.debug("Bearer failure: {}", e.getClass().getSimpleName());
             GlobalExceptionHandler.write(res, e);
             return;
         }
@@ -83,8 +80,6 @@ public final class AuthFilter implements Filter {
         req.setAttribute(ATTRIBUTE_USER_ID, user.userId());
         req.setAttribute(ATTRIBUTE_USERNAME, user.username());
         req.setAttribute(ATTRIBUTE_SESSION_ID, user.sessionId());
-        logger.debug("Authenticated request {} {} userId={}",
-                req.getMethod(), req.getRequestURI(), user.userId());
         chain.doFilter(request, response);
     }
 

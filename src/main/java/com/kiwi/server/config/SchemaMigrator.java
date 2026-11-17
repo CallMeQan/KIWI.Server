@@ -11,12 +11,10 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -75,8 +73,8 @@ public final class SchemaMigrator {
     }
 
     public SchemaMigrator(Database database, Path migrationsDir) {
-        this.database = Objects.requireNonNull(database, "database");
-        this.migrationsDir = Objects.requireNonNull(migrationsDir, "migrationsDir");
+        this.database = database;
+        this.migrationsDir = migrationsDir;
     }
 
     /** Outcome of one {@link #migrate(boolean)} call. */
@@ -147,7 +145,11 @@ public final class SchemaMigrator {
 
     /** Reads and validates the migration files without touching the database. */
     public List<Path> discoverFiles() {
-        return discover().stream().map(Migration::path).toList();
+        List<Path> paths = new ArrayList<>();
+        for (Migration migration : discover()) {
+            paths.add(migration.path());
+        }
+        return paths;
     }
 
     private List<Migration> discover() {
@@ -157,7 +159,10 @@ public final class SchemaMigrator {
         }
         List<Migration> migrations = new ArrayList<>();
         try (Stream<Path> files = Files.list(migrationsDir)) {
-            for (Path file : files.filter(Files::isRegularFile).toList()) {
+            for (Path file : files.toList()) {
+                if (!Files.isRegularFile(file)) {
+                    continue;
+                }
                 String name = file.getFileName().toString();
                 Matcher matcher = FILE_NAME.matcher(name);
                 if (!matcher.matches()) {
@@ -176,7 +181,7 @@ public final class SchemaMigrator {
         } catch (IOException e) {
             throw new UncheckedIOException("Could not list " + migrationsDir, e);
         }
-        migrations.sort(Comparator.comparingInt(Migration::version));
+        migrations.sort((a, b) -> Integer.compare(a.version(), b.version()));
         if (migrations.isEmpty()) {
             throw new IllegalStateException("No migration files found in "
                     + migrationsDir.toAbsolutePath());
@@ -300,23 +305,21 @@ public final class SchemaMigrator {
         boolean baseline = false;
         Path dir = DEFAULT_MIGRATIONS_DIR;
         for (int i = 0; i < args.length; i++) {
-            switch (args[i]) {
-                case "--baseline" -> baseline = true;
-                case "--dir" -> {
-                    if (i + 1 >= args.length) {
-                        logger.error("--dir needs a path");
-                        System.exit(2);
-                    }
-                    dir = Path.of(args[++i]);
-                }
-                case "--help", "-h" -> {
-                    System.out.println("Usage: SchemaMigrator [--baseline] [--dir PATH]");
-                    return;
-                }
-                default -> {
-                    logger.error("Unknown argument: {}", args[i]);
+            String arg = args[i];
+            if (arg.equals("--baseline")) {
+                baseline = true;
+            } else if (arg.equals("--dir")) {
+                if (i + 1 >= args.length) {
+                    logger.error("--dir needs a path");
                     System.exit(2);
                 }
+                dir = Path.of(args[++i]);
+            } else if (arg.equals("--help") || arg.equals("-h")) {
+                System.out.println("Usage: SchemaMigrator [--baseline] [--dir PATH]");
+                return;
+            } else {
+                logger.error("Unknown argument: {}", arg);
+                System.exit(2);
             }
         }
 
@@ -328,7 +331,6 @@ public final class SchemaMigrator {
                     result.applied(), result.alreadyApplied(), result.baselined());
         } catch (RuntimeException e) {
             logger.error("Migration failed: {}", e.getMessage());
-            logger.debug("Migration failure detail", e);
             System.exit(1);
         }
     }

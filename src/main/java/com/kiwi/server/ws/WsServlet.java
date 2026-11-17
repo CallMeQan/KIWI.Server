@@ -10,7 +10,6 @@ import org.eclipse.jetty.ee10.websocket.server.JettyServerUpgradeRequest;
 import org.eclipse.jetty.ee10.websocket.server.JettyServerUpgradeResponse;
 import org.eclipse.jetty.ee10.websocket.server.JettyWebSocketCreator;
 
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,9 +26,9 @@ public final class WsServlet extends BaseServlet {
 
     public WsServlet(AuthService authService, MessageService messageService,
                      WsSessionRegistry registry) {
-        this.authService = Objects.requireNonNull(authService, "authService");
-        this.messageService = Objects.requireNonNull(messageService, "messageService");
-        this.registry = Objects.requireNonNull(registry, "registry");
+        this.authService = authService;
+        this.messageService = messageService;
+        this.registry = registry;
     }
 
     public JettyWebSocketCreator creator() {

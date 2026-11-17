@@ -27,7 +27,8 @@ public final class GlobalExceptionHandler {
             return;
         }
 
-        if (error instanceof MethodNotAllowedException methodError) {
+        if (error instanceof MethodNotAllowedException) {
+            MethodNotAllowedException methodError = (MethodNotAllowedException) error;
             response.setHeader("Allow", methodError.getAllowedMethod());
         }
         if (error instanceof UnauthorizedException) {
@@ -37,10 +38,10 @@ public final class GlobalExceptionHandler {
         int status = 500;
         String message = "Internal server error";
 
-        if (error instanceof ApiException apiError) {
+        if (error instanceof ApiException) {
+            ApiException apiError = (ApiException) error;
             status = apiError.getHttpStatus();
             message = apiError.getMessage();
-            logger.debug("API failure status={} errorCode={}", status, apiError.getErrorCode());
         } else if (error instanceof JsonParseException) {
             status = 400;
             message = "Malformed JSON body";

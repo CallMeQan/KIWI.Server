@@ -21,7 +21,6 @@ import com.kiwi.server.service.KeyValidator;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,18 +55,18 @@ public final class AuthServiceImpl implements AuthService {
                     KeyBundleDao keyBundleDao, AuthSessionDao sessionDao,
                     PasswordHasher passwordHasher, TokenService tokenService,
                     long tokenTtlMinutes, Clock clock) {
-        this.database = Objects.requireNonNull(database, "database");
-        this.userDao = Objects.requireNonNull(userDao, "userDao");
-        this.profileDao = Objects.requireNonNull(profileDao, "profileDao");
-        this.keyBundleDao = Objects.requireNonNull(keyBundleDao, "keyBundleDao");
-        this.sessionDao = Objects.requireNonNull(sessionDao, "sessionDao");
-        this.passwordHasher = Objects.requireNonNull(passwordHasher, "passwordHasher");
-        this.tokenService = Objects.requireNonNull(tokenService, "tokenService");
+        this.database = database;
+        this.userDao = userDao;
+        this.profileDao = profileDao;
+        this.keyBundleDao = keyBundleDao;
+        this.sessionDao = sessionDao;
+        this.passwordHasher = passwordHasher;
+        this.tokenService = tokenService;
         if (tokenTtlMinutes <= 0) {
             throw new IllegalArgumentException("Token TTL must be positive");
         }
         this.tokenTtlMinutes = tokenTtlMinutes;
-        this.clock = Objects.requireNonNull(clock, "clock");
+        this.clock = clock;
         this.dummyHash = passwordHasher.hash(DUMMY_PASSWORD);
     }
 
@@ -79,7 +78,6 @@ public final class AuthServiceImpl implements AuthService {
     public LoginResult register(String username, String password,
                                 String encryptionPublicKey,
                                 String identitySigningPublicKey) {
-        logger.debug("Registering new account");
         String normalizedUsername = AuthValidator.requireValidUsername(username);
         AuthValidator.requireValidPassword(password);
         KeyValidator.requireValid(encryptionPublicKey, identitySigningPublicKey);
@@ -100,7 +98,6 @@ public final class AuthServiceImpl implements AuthService {
             sessionDao.revokeAllActive(created.getId(), issuedAt);
             sessionDao.insert(new AuthSession(sessionId, created.getId(),
                     issuedAt, expiresAt));
-            logger.debug("Account created userId={}", created.getId());
             return created;
         });
 
@@ -121,9 +118,7 @@ public final class AuthServiceImpl implements AuthService {
 
     @Override
     public LoginResult login(String username, String password) {
-        logger.debug("Login attempt");
         if (password == null || AuthValidator.exceedsBcryptLimit(password)) {
-            logger.debug("Login rejected before password verification");
             throw invalidCredentials();
         }
 
@@ -131,11 +126,9 @@ public final class AuthServiceImpl implements AuthService {
         User user = userDao.findByUsername(normalizedUsername).orElse(null);
         if (user == null || user.isDeleted()) {
             verifyDummyPassword(password);
-            logger.debug("Login rejected for unknown or disabled account");
             throw invalidCredentials();
         }
         if (!passwordHasher.verify(password, user.getPasswordHash())) {
-            logger.debug("Login rejected for bad password");
             throw invalidCredentials();
         }
 
@@ -145,12 +138,12 @@ public final class AuthServiceImpl implements AuthService {
 
         LoginState state = database.inTransaction(connection -> {
             User current = userDao.lockById(user.getId())
-                    .orElseThrow(AuthServiceImpl::invalidCredentials);
+                    .orElseThrow(() -> invalidCredentials());
             if (current.isDeleted()) {
                 throw invalidCredentials();
             }
             UUID revokedSessionId = sessionDao.findActiveByUserId(current.getId())
-                    .map(AuthSession::getSessionId)
+                    .map(session -> session.getSessionId())
                     .orElse(null);
             sessionDao.revokeAllActive(current.getId(), issuedAt);
             sessionDao.insert(new AuthSession(sessionId, current.getId(),
@@ -182,11 +175,10 @@ public final class AuthServiceImpl implements AuthService {
     public AuthenticatedUser authenticate(String token) {
         ParsedToken parsed = tokenService.parse(token);
         sessionDao.findActive(parsed.sessionId(), parsed.userId())
-                .orElseThrow(AuthServiceImpl::authenticationRequired);
+                .orElseThrow(() -> authenticationRequired());
         User user = userDao.findById(parsed.userId())
                 .filter(candidate -> !candidate.isDeleted())
-                .orElseThrow(AuthServiceImpl::authenticationRequired);
-        logger.debug("Authenticated session userId={}", user.getId());
+                .orElseThrow(() -> authenticationRequired());
         return new AuthenticatedUser(user.getId(), user.getUsername(),
                 parsed.sessionId(), parsed.expiresAt());
     }
@@ -195,9 +187,8 @@ public final class AuthServiceImpl implements AuthService {
     public UserAccount getAccount(long userId) {
         User user = userDao.findById(userId)
                 .filter(candidate -> !candidate.isDeleted())
-                .orElseThrow(AuthServiceImpl::authenticationRequired);
+                .orElseThrow(() -> authenticationRequired());
         Profile profile = profileDao.findByUserId(userId).orElse(null);
-        logger.debug("Loaded account userId={}", userId);
         return new UserAccount(user, profile);
     }
 
@@ -206,7 +197,6 @@ public final class AuthServiceImpl implements AuthService {
         if (sessionId != null) {
             sessionDao.revoke(sessionId, userId, clock.instant());
             onSessionRevoked(userId, sessionId);
-            logger.debug("Revoked session for userId={}", userId);
         }
     }
 

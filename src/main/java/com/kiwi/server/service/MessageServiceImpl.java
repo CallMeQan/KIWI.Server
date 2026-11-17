@@ -14,7 +14,6 @@ import com.kiwi.server.model.MessagePage;
 import com.kiwi.server.model.SendResult;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -39,10 +38,10 @@ public final class MessageServiceImpl implements MessageService {
 
     public MessageServiceImpl(Database database, ConversationDao conversationDao,
                               MessageDao messageDao, MessageEventPublisher eventPublisher) {
-        this.database = Objects.requireNonNull(database, "database");
-        this.conversationDao = Objects.requireNonNull(conversationDao, "conversationDao");
-        this.messageDao = Objects.requireNonNull(messageDao, "messageDao");
-        this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher");
+        this.database = database;
+        this.conversationDao = conversationDao;
+        this.messageDao = messageDao;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -53,7 +52,6 @@ public final class MessageServiceImpl implements MessageService {
     @Override
     public SendResult send(long senderId, UUID senderConnectionId,
                            SendMessageCommand command) {
-        Objects.requireNonNull(command, "command");
         validate(command);
 
         SendOutcome outcome = database.inTransaction(connection -> {
@@ -95,8 +93,6 @@ public final class MessageServiceImpl implements MessageService {
                             senderId, command.recipientId(), command.clientMsgId())
                     .orElseThrow(() -> new IllegalStateException(
                             "Duplicate message row is missing"));
-            logger.debug("Duplicate message conversationId={} messageId={}",
-                    command.conversationId(), existing.getMessageId());
             return new SendOutcome(new SendResult(existing, true), List.of());
         });
 

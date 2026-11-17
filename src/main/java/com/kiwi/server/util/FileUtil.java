@@ -105,12 +105,10 @@ public final class FileUtil {
         while ((read = in.read(buffer)) != -1) {
             total += read;
             if (total > maxBytes) {
-                logger.debug("File stream exceeded limit bytes={} max={}", total, maxBytes);
                 throw new PayloadTooLargeException("File is too large");
             }
             out.write(buffer, 0, read);
         }
-        logger.debug("File stream copied bytes={}", total);
         return total;
     }
 }

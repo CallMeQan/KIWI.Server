@@ -13,7 +13,6 @@ import com.kiwi.server.view.AuthViewMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,7 +31,7 @@ public final class AuthServlet extends BaseServlet {
     private final AuthService authService;
 
     public AuthServlet(AuthService authService) {
-        this.authService = Objects.requireNonNull(authService, "authService");
+        this.authService = authService;
     }
 
     @Override
@@ -43,13 +42,16 @@ public final class AuthServlet extends BaseServlet {
             throw new NotFoundException("Not found");
         }
 
-        logger.debug("Auth route {} {}", req.getMethod(), path);
-        switch (path) {
-            case REGISTER_PATH -> register(req, res);
-            case LOGIN_PATH -> login(req, res);
-            case LOGOUT_PATH -> logout(req, res);
-            case ME_PATH -> me(req, res);
-            default -> throw new NotFoundException("Not found");
+        if (path.equals(REGISTER_PATH)) {
+            register(req, res);
+        } else if (path.equals(LOGIN_PATH)) {
+            login(req, res);
+        } else if (path.equals(LOGOUT_PATH)) {
+            logout(req, res);
+        } else if (path.equals(ME_PATH)) {
+            me(req, res);
+        } else {
+            throw new NotFoundException("Not found");
         }
     }
 

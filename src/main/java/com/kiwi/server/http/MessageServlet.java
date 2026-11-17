@@ -14,7 +14,6 @@ import com.kiwi.server.view.MessageViewMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,7 +33,7 @@ public final class MessageServlet extends BaseServlet {
     private final MessageService messageService;
 
     public MessageServlet(MessageService messageService) {
-        this.messageService = Objects.requireNonNull(messageService, "messageService");
+        this.messageService = messageService;
     }
 
     @Override
@@ -81,8 +80,6 @@ public final class MessageServlet extends BaseServlet {
         writeJson(res, 200, ApiResponse.ok(response));
         res.getWriter().flush();
 
-        logger.debug("Fetched messages conversationId={} userId={} count={}",
-                conversationId, userId, response.getMessages().size());
     }
 
     private static long parseConversationId(String value) {

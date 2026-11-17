@@ -5,7 +5,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.HexFormat;
-import java.util.Objects;
 
 /**
  * Short invite-code generation and normalization.
@@ -69,7 +68,6 @@ public final class InviteCodeGenerator {
      * SHA-256 of the exact normalized UTF-8 code, lowercase hex.
      */
     public static String hash(String normalizedCode) {
-        Objects.requireNonNull(normalizedCode, "normalizedCode");
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] hashed = digest.digest(normalizedCode.getBytes(StandardCharsets.UTF_8));

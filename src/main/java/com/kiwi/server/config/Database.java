@@ -5,7 +5,6 @@ import com.kiwi.server.exception.DataAccessException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -44,7 +43,6 @@ public final class Database {
     }
 
     public <T> T withConnection(SqlWork<T> work) {
-        Objects.requireNonNull(work, "work");
         Connection bound = transactionConnection.get();
         if (bound != null) {
             try {
@@ -62,7 +60,6 @@ public final class Database {
     }
 
     public <T> T inTransaction(SqlWork<T> work) {
-        Objects.requireNonNull(work, "work");
         if (transactionConnection.get() != null) {
             return withConnection(work);
         }
@@ -71,19 +68,15 @@ public final class Database {
             boolean previousAutoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
             transactionConnection.set(connection);
-            logger.debug("Transaction started");
             try {
                 T result = work.run(connection);
                 connection.commit();
-                logger.debug("Transaction committed");
                 return result;
             } catch (SQLException e) {
                 rollback(connection, e);
-                logger.debug("Transaction rolled back after SQL failure");
                 throw new DataAccessException("Transaction failed", e);
             } catch (RuntimeException e) {
                 rollback(connection, e);
-                logger.debug("Transaction rolled back after application failure");
                 throw e;
             } finally {
                 transactionConnection.remove();
@@ -95,7 +88,6 @@ public final class Database {
     }
 
     private Connection open() throws SQLException {
-        logger.debug("Opening database connection");
         return DriverManager.getConnection(url, user, password);
     }
 

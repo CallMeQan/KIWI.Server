@@ -11,17 +11,13 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
-import java.util.Objects;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * HS256 JWT implementation. The token carries the server-side session UUID
  * in the "sid" claim; signature, issuer, and expiry are always verified.
  */
 public final class JwtTokenService implements TokenService {
-    private static final Logger logger = LoggerFactory.getLogger(JwtTokenService.class);
     private static final String CLAIM_USERNAME = "username";
     private static final String CLAIM_SESSION_ID = "sid";
     private static final int MIN_SECRET_BYTES = 32;
@@ -30,8 +26,6 @@ public final class JwtTokenService implements TokenService {
     private final String issuer;
 
     public JwtTokenService(String secret, String issuer) {
-        Objects.requireNonNull(secret, "secret");
-        Objects.requireNonNull(issuer, "issuer");
         if (secret.getBytes(StandardCharsets.UTF_8).length < MIN_SECRET_BYTES) {
             throw new IllegalArgumentException(
                     "JWT secret must be at least " + MIN_SECRET_BYTES + " UTF-8 bytes");
@@ -52,14 +46,10 @@ public final class JwtTokenService implements TokenService {
         if (username == null || username.isBlank()) {
             throw new IllegalArgumentException("Username must not be blank");
         }
-        Objects.requireNonNull(sessionId, "sessionId");
-        Objects.requireNonNull(issuedAt, "issuedAt");
-        Objects.requireNonNull(expiresAt, "expiresAt");
         if (!expiresAt.isAfter(issuedAt)) {
             throw new IllegalArgumentException("Token expiry must be after issue time");
         }
 
-        logger.debug("Issuing JWT userId={} expiresAt={}", userId, expiresAt);
         return Jwts.builder()
                 .issuer(issuer)
                 .subject(Long.toString(userId))
@@ -74,7 +64,6 @@ public final class JwtTokenService implements TokenService {
     @Override
     public ParsedToken parse(String token) {
         if (token == null || token.isBlank()) {
-            logger.debug("JWT rejected: empty token");
             throw invalidToken();
         }
 
@@ -107,7 +96,6 @@ public final class JwtTokenService implements TokenService {
             return new ParsedToken(userId, username, sessionUuid,
                     issuedAt.toInstant(), expiresAt.toInstant());
         } catch (JwtException | IllegalArgumentException e) {
-            logger.debug("JWT rejected: {}", e.getClass().getSimpleName());
             throw invalidToken();
         }
     }

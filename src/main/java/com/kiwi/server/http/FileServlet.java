@@ -20,7 +20,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -46,9 +45,8 @@ public final class FileServlet extends BaseServlet {
     public FileServlet(FileService fileService,
                        DeliveryTokenService deliveryTokenService,
                        long maxBytes) {
-        this.fileService = Objects.requireNonNull(fileService, "fileService");
-        this.deliveryTokenService = Objects.requireNonNull(deliveryTokenService,
-                "deliveryTokenService");
+        this.fileService = fileService;
+        this.deliveryTokenService = deliveryTokenService;
         if (maxBytes <= 0) {
             throw new IllegalArgumentException("maxBytes must be positive");
         }

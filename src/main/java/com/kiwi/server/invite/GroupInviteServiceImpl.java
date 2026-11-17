@@ -18,7 +18,6 @@ import com.kiwi.server.service.ConversationEventPublisher;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,17 +32,15 @@ public final class GroupInviteServiceImpl implements GroupInviteService {
     public GroupInviteServiceImpl(Database database, ConversationDao conversationDao,
                                   GroupInviteCodeDao inviteCodeDao,
                                   ConversationEventPublisher eventPublisher) {
-        this.database = Objects.requireNonNull(database, "database");
-        this.conversationDao = Objects.requireNonNull(conversationDao, "conversationDao");
-        this.inviteCodeDao = Objects.requireNonNull(inviteCodeDao, "inviteCodeDao");
-        this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher");
+        this.database = database;
+        this.conversationDao = conversationDao;
+        this.inviteCodeDao = inviteCodeDao;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
     public IssuedInvite mint(long callerId, long conversationId, Long expiresInMinutes) {
         long ttl = resolveTtl(expiresInMinutes);
-        logger.debug("Minting group invite callerId={} conversationId={} ttlMinutes={}",
-                callerId, conversationId, ttl);
 
         IssuedInvite issued = database.inTransaction(connection -> {
             Conversation conversation = requireLockedConversation(conversationId);
@@ -65,8 +62,6 @@ public final class GroupInviteServiceImpl implements GroupInviteService {
 
     @Override
     public void revoke(long callerId, long conversationId) {
-        logger.debug("Revoking group invite callerId={} conversationId={}",
-                callerId, conversationId);
 
         database.inTransaction(connection -> {
             Conversation conversation = requireLockedConversation(conversationId);

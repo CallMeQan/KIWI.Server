@@ -151,7 +151,6 @@ public final class Main {
                 "/api/sync");
 
         // Key bundle: PUT /api/keys/bundle, GET /api/keys/bundle/:userId
-        // Compatibility alias: GET /api/keys/:userId
         context.addServlet(new ServletHolder(new KeyBundleServlet(keyService)), "/api/keys/*");
 
         // Files: POST /api/files/token (JWT), POST /api/files (Delivery), GET /api/files/:fileId (JWT)

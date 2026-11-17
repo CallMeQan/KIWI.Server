@@ -12,14 +12,9 @@ import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public final class MessageDaoImpl implements MessageDao {
-    private static final Logger logger = LoggerFactory.getLogger(MessageDaoImpl.class);
-
     private static final String INSERT_IF_ABSENT_SQL =
             "INSERT INTO messages "
                     + "(conversation_id, sender_id, recipient_id, epoch, ciphertext, "
@@ -57,14 +52,12 @@ public final class MessageDaoImpl implements MessageDao {
     private final Database database;
 
     public MessageDaoImpl(Database database) {
-        this.database = Objects.requireNonNull(database, "database");
+        this.database = database;
     }
 
     @Override
     public Optional<Message> findByClientMsgId(long conversationId, long senderId,
                                                Long recipientId, String clientMsgId) {
-        logger.debug("Finding message by client ID conversationId={} senderId={}",
-                conversationId, senderId);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_BY_CLIENT_ID_SQL)) {
@@ -83,7 +76,6 @@ public final class MessageDaoImpl implements MessageDao {
 
     @Override
     public Optional<Message> insertIfAbsent(Message message) {
-        logger.debug("Inserting message conversationId={}", message.getConversationId());
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(INSERT_IF_ABSENT_SQL)) {
@@ -110,8 +102,6 @@ public final class MessageDaoImpl implements MessageDao {
                     message.setMessageId(resultSet.getLong("message_id"));
                     message.setCreatedAt(JdbcUtil.toInstant(
                             resultSet.getObject("created_at", OffsetDateTime.class)));
-                    logger.debug("Inserted message messageId={} conversationId={}",
-                            message.getMessageId(), message.getConversationId());
                     return Optional.of(message);
                 }
             }
@@ -121,8 +111,6 @@ public final class MessageDaoImpl implements MessageDao {
     @Override
     public List<Message> findAfter(long conversationId, long viewerUserId,
                                    long afterMessageId, int limit) {
-        logger.debug("Finding messages conversationId={} after={} limit={}",
-                conversationId, afterMessageId, limit);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_AFTER_SQL)) {
@@ -143,8 +131,6 @@ public final class MessageDaoImpl implements MessageDao {
 
     @Override
     public List<Message> findSyncAfter(long userId, long afterMessageId, int limit) {
-        logger.debug("Finding sync messages userId={} after={} limit={}",
-                userId, afterMessageId, limit);
         return database.withConnection(connection -> {
             try (PreparedStatement statement =
                          connection.prepareStatement(FIND_SYNC_AFTER_SQL)) {

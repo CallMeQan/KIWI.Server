@@ -27,7 +27,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -59,10 +58,8 @@ public final class ConversationServlet extends BaseServlet {
 
     public ConversationServlet(ConversationService conversationService,
                                GroupInviteService groupInviteService) {
-        this.conversationService = Objects.requireNonNull(conversationService,
-                "conversationService");
-        this.groupInviteService = Objects.requireNonNull(groupInviteService,
-                "groupInviteService");
+        this.conversationService = conversationService;
+        this.groupInviteService = groupInviteService;
     }
 
     @Override
@@ -149,8 +146,6 @@ public final class ConversationServlet extends BaseServlet {
         for (ConversationDetails details : conversationService.list(callerId)) {
             responses.add(ConversationViewMapper.toResponse(details));
         }
-        logger.debug("Listed conversations callerId={} count={}", callerId,
-                responses.size());
         writeJson(res, 200, ApiResponse.ok(responses));
     }
 
@@ -160,8 +155,6 @@ public final class ConversationServlet extends BaseServlet {
         long callerId = requireUserId(req);
         long conversationId = parseConversationId(rawId);
         ConversationDetails details = conversationService.get(callerId, conversationId);
-        logger.debug("Fetched conversation callerId={} conversationId={}",
-                callerId, conversationId);
         writeJson(res, 200, ApiResponse.ok(ConversationViewMapper.toResponse(details)));
     }
 

@@ -7,7 +7,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,10 +29,9 @@ public final class DeliveryTokenServiceImpl implements DeliveryTokenService {
 
     public DeliveryTokenServiceImpl(DeliveryTokenDao deliveryTokenDao, Duration ttl,
                                     Clock clock) {
-        this.deliveryTokenDao = Objects.requireNonNull(deliveryTokenDao,
-                "deliveryTokenDao");
-        this.ttl = Objects.requireNonNull(ttl, "ttl");
-        this.clock = Objects.requireNonNull(clock, "clock");
+        this.deliveryTokenDao = deliveryTokenDao;
+        this.ttl = ttl;
+        this.clock = clock;
         if (ttl.isZero() || ttl.isNegative()) {
             throw new IllegalArgumentException("Token TTL must be positive");
         }
@@ -56,17 +54,14 @@ public final class DeliveryTokenServiceImpl implements DeliveryTokenService {
     @Override
     public boolean consume(String rawToken) {
         if (!TokenHasher.isWellFormed(rawToken)) {
-            logger.debug("Rejected malformed delivery token");
             return false;
         }
         boolean consumed = deliveryTokenDao.consume(TokenHasher.hash(rawToken));
-        logger.debug("Delivery token consume result={}", consumed);
         return consumed;
     }
 
     @Override
     public int deleteExpired(Instant cutoff) {
-        Objects.requireNonNull(cutoff, "cutoff");
         int deleted = deliveryTokenDao.deleteExpired(cutoff);
         logger.info("Deleted expired delivery tokens count={}", deleted);
         return deleted;

@@ -13,7 +13,6 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,9 +29,8 @@ public final class FileServiceImpl implements FileService {
 
     public FileServiceImpl(FileAttachmentDao fileAttachmentDao, Path uploadRoot,
                            long maxBytes) {
-        this.fileAttachmentDao = Objects.requireNonNull(fileAttachmentDao,
-                "fileAttachmentDao");
-        this.uploadRoot = Objects.requireNonNull(uploadRoot, "uploadRoot")
+        this.fileAttachmentDao = fileAttachmentDao;
+        this.uploadRoot = uploadRoot
                 .toAbsolutePath().normalize();
         this.filesDir = this.uploadRoot.resolve(STORED_FILES_DIR);
         if (maxBytes <= 0) {
@@ -43,8 +41,6 @@ public final class FileServiceImpl implements FileService {
 
     @Override
     public FileAttachment store(InputStream body, long declaredLength) {
-        Objects.requireNonNull(body, "body");
-        logger.debug("Storing file declaredLength={}", declaredLength);
         if (declaredLength > maxBytes) {
             throw new PayloadTooLargeException("File is too large");
         }
@@ -94,7 +90,6 @@ public final class FileServiceImpl implements FileService {
 
     @Override
     public FileDownload open(long fileId) {
-        logger.debug("Opening file fileId={}", fileId);
         FileAttachment attachment = fileAttachmentDao.findById(fileId)
                 .orElseThrow(() -> new NotFoundException(FILE_NOT_FOUND));
 
@@ -122,7 +117,6 @@ public final class FileServiceImpl implements FileService {
 
     @Override
     public void markDownloaded(long fileId) {
-        logger.debug("Marking file downloaded fileId={}", fileId);
         fileAttachmentDao.markDownloaded(fileId);
     }
 }

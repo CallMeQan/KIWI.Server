@@ -9,7 +9,6 @@ import com.kiwi.server.view.MessageViewMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import java.util.Objects;
 
 /**
  * Global synchronization stream: every conversation the caller belongs to,
@@ -22,7 +21,7 @@ public final class SyncServlet extends BaseServlet {
     private final MessageService messageService;
 
     public SyncServlet(MessageService messageService) {
-        this.messageService = Objects.requireNonNull(messageService, "messageService");
+        this.messageService = messageService;
     }
 
     @Override
