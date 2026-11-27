@@ -6,13 +6,6 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.HexFormat;
 
-/**
- * Short invite-code generation and normalization.
- *
- * <p>The raw code is a bearer secret. Only its lowercase SHA-256 hex digest is
- * stored. Codes use Crockford Base32 without the ambiguous characters I, L, O,
- * and U.</p>
- */
 public final class InviteCodeGenerator {
     public static final int CODE_CHARS = 12;
     private static final char[] ALPHABET =
@@ -22,9 +15,6 @@ public final class InviteCodeGenerator {
     private InviteCodeGenerator() {
     }
 
-    /**
-     * Generates a 12-character normalized code.
-     */
     public static String generate() {
         char[] code = new char[CODE_CHARS];
         for (int i = 0; i < code.length; i++) {
@@ -33,10 +23,6 @@ public final class InviteCodeGenerator {
         return new String(code);
     }
 
-    /**
-     * Uppercases the code and removes hyphens and whitespace. Throws for a
-     * blank value.
-     */
     public static String normalize(String rawCode) {
         if (rawCode == null || rawCode.isBlank()) {
             throw new IllegalArgumentException("Invite code is required");
@@ -64,9 +50,6 @@ public final class InviteCodeGenerator {
         return true;
     }
 
-    /**
-     * SHA-256 of the exact normalized UTF-8 code, lowercase hex.
-     */
     public static String hash(String normalizedCode) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");

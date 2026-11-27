@@ -127,7 +127,7 @@ messages.
 - No content key verification, delivery receipts, read receipts, presence, or
   push notifications.
 - WebSocket fan-out is single-instance only.
-- `V2` migration is destructive by design for this development project.
+
 - File downloads are not tied to conversation membership.
 
 ## Operational recommendations

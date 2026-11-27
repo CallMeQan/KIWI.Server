@@ -7,9 +7,6 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
-/**
- * Shared JDBC mappings for PostgreSQL TIMESTAMPTZ values.
- */
 public final class JdbcUtil {
     public static final String UNIQUE_VIOLATION = "23505";
 

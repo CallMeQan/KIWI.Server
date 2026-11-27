@@ -11,9 +11,6 @@ import com.kiwi.server.model.SendResult;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Message-to-DTO mapping. Ciphertext and IV are copied verbatim.
- */
 public final class MessageViewMapper {
     private MessageViewMapper() {
     }
@@ -40,7 +37,6 @@ public final class MessageViewMapper {
         return new MessagePageResponse(messages, page.getNextCursor(), page.hasMore());
     }
 
-    /** The wire text of the message kind; a message without a kind (not possible from the database) maps to null. */
     private static String typeName(Message message) {
         return message.getMessageType() == null ? null : message.getMessageType().name();
     }

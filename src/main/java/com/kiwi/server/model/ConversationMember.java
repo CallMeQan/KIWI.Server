@@ -2,9 +2,6 @@ package com.kiwi.server.model;
 
 import java.time.Instant;
 
-/**
- * Membership row plus per-member delivery state.
- */
 public class ConversationMember {
 
     private long conversationId;

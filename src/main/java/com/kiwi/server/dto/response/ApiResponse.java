@@ -1,11 +1,5 @@
 package com.kiwi.server.dto.response;
 
-/**
- * Uniform response envelope for every API endpoint.
- *
- * JSON shape:
- * {"success": true, "message": null, "data": {...}}
- */
 public final class ApiResponse<T> {
     private final boolean success;
     private final String message;
@@ -16,7 +10,6 @@ public final class ApiResponse<T> {
         this.message = message;
         this.data = data;
     }
-
 
     public static <T> ApiResponse<T> ok(T data) {
         return new ApiResponse<>(true, null, data);

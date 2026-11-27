@@ -4,10 +4,6 @@ import com.kiwi.server.exception.ValidationException;
 
 import java.nio.charset.StandardCharsets;
 
-/**
- * Registration and login input rules. Login deliberately does not validate
- * format: every bad credential must return the same 401 response.
- */
 public final class AuthValidator {
     public static final int MIN_USERNAME_LENGTH = 3;
     public static final int MAX_USERNAME_LENGTH = 100;

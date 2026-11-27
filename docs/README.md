@@ -31,7 +31,7 @@ private keys, or decrypted file contents.
 - Provides per-conversation history and a global, client-cursor sync stream.
 - Stores encrypted file blobs behind single-use upload tokens.
 - Pushes persisted messages and conversation events over WebSocket.
-- Applies versioned SQL migrations at startup in Docker.
+- Applies `schema.sql` at startup in Docker.
 
 ## What the server does not do
 
@@ -67,4 +67,4 @@ shutdown behavior.
 
 ## Source of truth
 
-The current code and migrations define behavior.
+The current code and `schema.sql` define behavior.

@@ -8,20 +8,6 @@ import java.sql.SQLException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Thin JDBC helper.
- *
- * DAOs call {@link #withConnection(SqlWork)}. Services that must commit several
- * DAO calls together wrap the work in {@link #inTransaction(SqlWork)}. A
- * thread-local connection lets nested DAO calls join the active transaction
- * without changing DAO method signatures.
- *
- * No connection is opened at boot. This keeps the health endpoint available
- * while PostgreSQL is down and makes configuration failures independent of DB
- * availability.
- *
- * Note: Our Professor doesn't allow ORM, only SQL statement
- */
 public final class Database {
     private static final Logger logger = LoggerFactory.getLogger(Database.class);
 

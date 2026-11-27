@@ -10,10 +10,6 @@ import java.util.Base64;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Mints and consumes opaque delivery tokens. Raw tokens are never logged or
- * stored; only their lowercase SHA-256 hex digest reaches the database.
- */
 public final class DeliveryTokenServiceImpl implements DeliveryTokenService {
     private static final Logger logger = LoggerFactory.getLogger(DeliveryTokenServiceImpl.class);
     private static final int TOKEN_BYTES = 32;

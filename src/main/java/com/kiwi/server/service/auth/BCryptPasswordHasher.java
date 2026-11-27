@@ -4,10 +4,6 @@ import org.mindrot.jbcrypt.BCrypt;
 
 import java.nio.charset.StandardCharsets;
 
-/**
- * BCrypt wrapper. The cost is fixed at 12 and passwords are capped at the
- * 72-byte BCrypt limit so the hash never silently ignores trailing bytes.
- */
 public final class BCryptPasswordHasher implements PasswordHasher {
     public static final int COST = 12;
     public static final int MAX_PASSWORD_BYTES = 72;

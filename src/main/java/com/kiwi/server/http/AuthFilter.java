@@ -17,10 +17,6 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Requires a valid bearer token for every /api/* route except the public
- * health and credential endpoints. Authentication fails closed.
- */
 public final class AuthFilter implements Filter {
     private static final Logger logger = LoggerFactory.getLogger(AuthFilter.class);
 
@@ -33,11 +29,6 @@ public final class AuthFilter implements Filter {
             "/api/auth/register",
             "/api/auth/login");
 
-    /**
-     * Exact method/path pair that bypasses bearer authentication. File upload
-     * authenticates with a delivery token instead. Only this exact route is
-     * public; everything else under {@code /api/files} stays protected.
-     */
     private static final String PUBLIC_FILE_UPLOAD_METHOD = "POST";
     private static final String PUBLIC_FILE_UPLOAD_PATH = "/api/files";
 

@@ -13,9 +13,5 @@ public interface UserDao {
 
     boolean existsByUsername(String username);
 
-    /**
-     * Locks the user row for the current transaction. Must be called inside
-     * {@code Database.inTransaction}.
-     */
     Optional<User> lockById(long userId);
 }

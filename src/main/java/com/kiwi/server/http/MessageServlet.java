@@ -17,14 +17,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Opaque message routes.
- *
- * <ul>
- *   <li>{@code POST /api/messages}</li>
- *   <li>{@code GET /api/messages/{conversationId}?since=&limit=}</li>
- * </ul>
- */
 public final class MessageServlet extends BaseServlet {
     private static final Logger logger = LoggerFactory.getLogger(MessageServlet.class);
     private static final int DEFAULT_LIMIT = 100;

@@ -2,10 +2,6 @@ package com.kiwi.server.model;
 
 import java.time.Instant;
 
-/**
- * Public key material for one user. Every key value is opaque to the server:
- * it is stored and returned exactly as submitted.
- */
 public class KeyBundle {
     private long userId;
     private String encryptionPublicKey;

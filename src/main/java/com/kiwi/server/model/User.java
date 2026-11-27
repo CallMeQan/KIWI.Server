@@ -2,10 +2,6 @@ package com.kiwi.server.model;
 
 import java.time.Instant;
 
-/**
- * Account row. The password hash is transient so accidental Gson
- * serialization cannot expose it; API responses still use DTOs.
- */
 public class User {
     private long id;
     private String username;

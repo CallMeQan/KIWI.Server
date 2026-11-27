@@ -12,10 +12,6 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.UUID;
 
-/**
- * HS256 JWT implementation. The token carries the server-side session UUID
- * in the "sid" claim; signature, issuer, and expiry are always verified.
- */
 public final class JwtTokenService implements TokenService {
     private static final String CLAIM_USERNAME = "username";
     private static final String CLAIM_SESSION_ID = "sid";

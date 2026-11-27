@@ -60,18 +60,8 @@ KIWI_UPLOAD_DIR=uploads
 
 ## Database
 
-The schema is versioned under `db/migration`:
-
-- `V1__initial_schema.sql` — baseline
-- `V2__expected_flow.sql` — destructive dev reset; attributed messages,
-  `conversation.epoch`, two-key bundles, recipient-routed packages
-- `V3__remove_group_invites.sql` — removes the old invite-code membership
-- `V4__restore_group_invites.sql` — restores owner-issued invite codes with
-  epoch-aware joins
-
-`V2` truncates all user-owned data because old bundles and message identities
-are invalid. Existing users must register again. This is intentional for the
-course project.
+The canonical schema is `src/main/resources/schema.sql`. It is idempotent and
+can be applied to an empty database or to an existing schema.
 
 ```powershell
 .\gradlew.bat migrate
@@ -96,7 +86,7 @@ curl.exe -i http://localhost:8080/api/health
 ```
 
 Compose starts PostgreSQL 16 as `db` and the server as `server`. The
-entrypoint waits for the database, applies `db/migration`, then starts Jetty.
+entrypoint waits for the database, applies `schema.sql`, then starts Jetty.
 Data persists in the `kiwi-db` and `kiwi-uploads` volumes. Compose always uses
 `jdbc:postgresql://db:5432/kiwi`; only the published host port is configurable
 through `KIWI_HOST_PORT` (default `8080`).
@@ -114,8 +104,8 @@ docker run --rm -p 8080:8080 `
   kiwi-server
 ```
 
-Migrations run automatically on every start. The container runs as the
-non-root user `kiwi` and exposes `/api/health` as its Docker healthcheck.
+The schema initializer runs automatically on every start. The container runs as
+the non-root user `kiwi` and exposes `/api/health` as its Docker healthcheck.
 
 ## API
 

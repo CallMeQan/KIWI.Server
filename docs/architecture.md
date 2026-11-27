@@ -62,7 +62,7 @@ dependency injection framework.
 
 | Package | Responsibility |
 |---|---|
-| `config` | Environment parsing, JDBC connections/transactions, migration runner |
+| `config` | Environment parsing, JDBC connections/transactions, schema initializer |
 | `http` | Servlets, the JWT request filter, the uniform error writer |
 | `ws` | WebSocket upgrade, session registry, realtime envelopes |
 | `service` | Business rules, transactions, validation, events; sub-packages `auth`, `invite`, `delivery` |
@@ -174,4 +174,4 @@ HTTP history and sync remain the recovery path after reconnect.
 | Unlinked delivery tokens | File uploads do not reveal the uploader. |
 | No ORM | Course requirement; SQL stays visible and reviewable. |
 | In-memory WebSocket registry | Simple and fast for a single instance; documented scaling limit. |
-| Destructive V2 migration | Dev-only project; old key material and message identity were incompatible. |
+| Single schema file | Course project; schema.sql is the only source of database structure. |

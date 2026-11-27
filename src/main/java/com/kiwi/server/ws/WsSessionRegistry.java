@@ -20,10 +20,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Tracks live sockets and fans out best-effort realtime events. No payload is
- * ever logged.
- */
 public final class WsSessionRegistry implements MessageEventPublisher,
         ConversationEventPublisher, AuthSessionListener {
     private static final int POLICY_VIOLATION = 1008;

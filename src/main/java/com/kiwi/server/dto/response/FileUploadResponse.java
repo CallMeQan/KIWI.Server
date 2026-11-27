@@ -1,8 +1,5 @@
 package com.kiwi.server.dto.response;
 
-/**
- * Response body for an opaque ciphertext upload.
- */
 public class FileUploadResponse {
     private long fileId;
     private long size;

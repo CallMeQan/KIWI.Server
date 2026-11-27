@@ -1,6 +1,5 @@
 package com.kiwi.server.service.auth;
 
-
 import java.time.Instant;
 import java.util.UUID;
 

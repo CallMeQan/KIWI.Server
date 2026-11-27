@@ -2,9 +2,6 @@ package com.kiwi.server.model;
 
 import java.time.Instant;
 
-/**
- * Opaque message row. There is no sender field by design.
- */
 public class Message {
     private long messageId;
     private long conversationId;

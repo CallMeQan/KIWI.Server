@@ -17,7 +17,6 @@ public final class AuthResponse {
         this.expiresAt = expiresAt;
     }
 
-
     public long getUserId() {return userId;}
     public String getUsername() {return username;}
     public String getToken() {return token;}

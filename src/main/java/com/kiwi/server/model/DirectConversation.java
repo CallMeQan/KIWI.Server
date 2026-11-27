@@ -1,8 +1,5 @@
 package com.kiwi.server.model;
 
-/**
- * One-to-one conversation. The pair is stored in ascending user-ID order.
- */
 public final class DirectConversation extends Conversation {
     public static final String TYPE = "DIRECT";
 

@@ -13,10 +13,6 @@ import org.eclipse.jetty.ee10.websocket.server.JettyWebSocketCreator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Plain HTTP requests to /ws get 426. The Jetty upgrade filter handles real
- * WebSocket upgrades before this servlet.
- */
 public final class WsServlet extends BaseServlet {
     private static final Logger logger = LoggerFactory.getLogger(WsServlet.class);
 

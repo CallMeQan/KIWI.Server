@@ -11,10 +11,6 @@ public interface AuthSessionDao {
 
     Optional<AuthSession> findById(UUID sessionId);
 
-    /**
-     * Returns the session only when it belongs to the user, is not revoked,
-     * and has not expired.
-     */
     Optional<AuthSession> findActive(UUID sessionId, long userId);
 
     Optional<AuthSession> findActiveByUserId(long userId);

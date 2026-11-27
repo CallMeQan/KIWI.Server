@@ -68,12 +68,9 @@ tasks.named('test') {
     }
 }
 
-// Apply versioned SQL migrations from db/migration with plain JDBC.
-// Usage: .\gradlew.bat migrate
-//        .\gradlew.bat migrate --args="--baseline"
 tasks.register('migrate', JavaExec) {
     group = 'database'
-    description = 'Apply pending SQL migrations from db/migration'
+    description = 'Initialize the database from schema.sql'
     classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'com.kiwi.server.config.SchemaMigrator'
+    mainClass = 'com.kiwi.server.config.SchemaInitializer'
 }

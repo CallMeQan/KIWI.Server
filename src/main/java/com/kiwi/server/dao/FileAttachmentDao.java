@@ -9,9 +9,6 @@ public interface FileAttachmentDao {
 
     Optional<FileAttachment> findById(long fileId);
 
-    /**
-     * Sets {@code last_downloaded_at} only when it is still NULL.
-     */
     boolean markDownloaded(long fileId);
 
     boolean deleteById(long fileId);

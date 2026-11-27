@@ -12,9 +12,6 @@ import java.nio.file.StandardCopyOption;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Safe filesystem helpers for opaque file blobs.
- */
 public final class FileUtil {
     private static final Logger logger = LoggerFactory.getLogger(FileUtil.class);
     private static final int BUFFER_SIZE = 64 * 1024;
@@ -22,12 +19,6 @@ public final class FileUtil {
     private FileUtil() {
     }
 
-    /**
-     * Resolves a stored relative path under {@code root} and rejects absolute
-     * paths, {@code ..} traversal, root escapes, and symlinked entries.
-     *
-     * @throws IllegalArgumentException when the path is unsafe
-     */
     public static Path resolveUnderRoot(Path root, String relativePath) {
         if (root == null || relativePath == null || relativePath.isBlank()) {
             throw new IllegalArgumentException("Storage path is required");
@@ -63,11 +54,6 @@ public final class FileUtil {
         return Files.createTempFile(filesDir, "upload-", ".tmp");
     }
 
-    /**
-     * Moves the temp file to its final name. The fallback only runs on
-     * filesystems that cannot do an atomic move; the target name is unique, so
-     * a non-atomic move cannot overwrite another upload.
-     */
     public static void moveAtomically(Path temp, Path target) throws IOException {
         try {
             Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
@@ -87,12 +73,6 @@ public final class FileUtil {
         }
     }
 
-    /**
-     * Copies bytes without inspecting them.
-     *
-     * @return the number of bytes copied
-     * @throws PayloadTooLargeException when the stream exceeds {@code maxBytes}
-     */
     public static long streamWithLimit(InputStream in, OutputStream out, long maxBytes)
             throws IOException {
         if (maxBytes <= 0) {

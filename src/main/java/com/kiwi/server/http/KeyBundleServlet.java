@@ -13,11 +13,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Public key bundle routes.
- *
- * <p>{@code PUT /bundle} uploads your keys, {@code GET /bundle/{userId}} reads someone's keys.</p>
- */
 public final class KeyBundleServlet extends BaseServlet {
     private static final Logger logger = LoggerFactory.getLogger(KeyBundleServlet.class);
     private static final String BUNDLE = "bundle";

@@ -2,10 +2,6 @@ package com.kiwi.server.model;
 
 import java.time.Instant;
 
-/**
- * Chat metadata base type. The server routes by membership and treats
- * {@code encryptedMeta} as opaque client ciphertext.
- */
 public abstract class Conversation {
     private long conversationId;
     private String encryptedMeta;

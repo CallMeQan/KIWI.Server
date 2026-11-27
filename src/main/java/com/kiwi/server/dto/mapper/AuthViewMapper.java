@@ -7,11 +7,6 @@ import com.kiwi.server.dto.response.UserResponse;
 import com.kiwi.server.model.Profile;
 import com.kiwi.server.model.User;
 
-
-/**
- * Entity-to-DTO mapping. Entities are never serialized directly, so the
- * password hash cannot reach a response by accident.
- */
 public final class AuthViewMapper {
     private static final String TOKEN_TYPE = "Bearer";
 

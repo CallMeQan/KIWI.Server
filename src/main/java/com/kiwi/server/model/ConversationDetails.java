@@ -2,9 +2,6 @@ package com.kiwi.server.model;
 
 import java.util.List;
 
-/**
- * Service-level aggregate: conversation, its member IDs, and the caller's role.
- */
 public final class ConversationDetails {
     private final Conversation conversation;
     private final List<Long> memberIds;

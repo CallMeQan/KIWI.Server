@@ -2,10 +2,6 @@ package com.kiwi.server.util;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-
-/**
- * HTTP header helpers shared by the auth filter and servlets.
- */
 public final class HttpUtil {
     private static final String BEARER = "Bearer";
     private static final String DELIVERY = "Delivery";
@@ -13,18 +9,10 @@ public final class HttpUtil {
     private HttpUtil() {
     }
 
-    /**
-     * Returns the bearer token, or {@code null} when the header is missing,
-     * malformed, or carries an empty token. The scheme is case-insensitive.
-     */
     public static String extractBearerToken(HttpServletRequest request) {
         return extractToken(request, BEARER, "bearer");
     }
 
-    /**
-     * Returns the delivery token, or {@code null} when the header is missing,
-     * malformed, or carries an empty token. The scheme is case-insensitive.
-     */
     public static String extractDeliveryToken(HttpServletRequest request) {
         return extractToken(request, DELIVERY, "delivery");
     }

@@ -17,21 +17,10 @@ public final class AppConfig {
     public static final long DEFAULT_TOKEN_TTL_MIN = 1440L;
     public static final int MIN_JWT_SECRET_BYTES = 32;
 
-    /**
-     * Hard cap for an uploaded file ciphertext. Must match
-     * {@code ck_file_size_max} in {@code db/migration/V1__initial_schema.sql}
-     * (25 MiB).
-     */
     public static final long MAX_FILE_BYTES = 26_214_400L;
 
-    /**
-     * Lifetime of a single-use file-upload delivery token.
-     */
     public static final long DELIVERY_TOKEN_TTL_MIN = 10L;
 
-    /**
-     * Default and maximum lifetime of a group invite code.
-     */
     public static final long DEFAULT_INVITE_TTL_MIN = 1440L;
     public static final long MAX_INVITE_TTL_MIN = 43_200L;
 
@@ -55,18 +44,11 @@ public final class AppConfig {
         validate();
     }
 
-    /**
-     * Loads configuration from the local .env file.
-     */
     public static AppConfig fromEnv() {
         Dotenv env = Dotenv.load();
         return fromLookup(key -> env.get(key));
     }
 
-    /**
-     * Builds configuration from explicit values. This keeps tests independent
-     * of whatever happens to be in the developer's .env file.
-     */
     public static AppConfig from(Map<String, String> values) {
         return fromLookup(key -> values.get(key));
     }

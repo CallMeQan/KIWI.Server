@@ -16,10 +16,6 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * API routes for credentials and the current session. Expected failures are
- * converted to the standard JSON envelope by {@link BaseServlet}.
- */
 public final class AuthServlet extends BaseServlet {
     private static final Logger logger = LoggerFactory.getLogger(AuthServlet.class);
     private static final String REGISTER_PATH = "/register";

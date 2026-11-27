@@ -96,7 +96,7 @@ class WebSocketIntegrationTest {
             try {
                 app.stop();
             } catch (Exception ignored) {
-                // The assertions already report the actual failure.
+
             }
         }
         if (database != null) {
@@ -418,7 +418,7 @@ class WebSocketIntegrationTest {
                 try {
                     socket.sendClose(WebSocket.NORMAL_CLOSURE, "done");
                 } catch (RuntimeException ignored) {
-                    // Already closed.
+
                 }
             }
         }

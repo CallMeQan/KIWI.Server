@@ -2,9 +2,6 @@ package com.kiwi.server.model;
 
 import java.time.Instant;
 
-/**
- * Hashed short-code invite. The raw code is never stored on this object.
- */
 public class GroupInviteCode {
     private long inviteId;
     private long conversationId;

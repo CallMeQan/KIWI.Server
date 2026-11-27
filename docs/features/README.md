@@ -59,7 +59,7 @@ Every server feature, its entry point, and the document that covers it.
 | Single-use upload tokens | 32 random bytes, SHA-256 hash stored, 10-minute TTL | [Files](../api/files.md) |
 | WebSocket authentication | `?token=<jwt>` at upgrade, rechecked per message | [WebSocket](../websocket.md) |
 | WebSocket events | `MESSAGE`, `ACK`, `ERROR`, `CONVERSATION_CHANGED` (`MEMBER_JOINED` included), `CONVERSATION_REMOVED`, `CONVERSATION_DELETED` | [WebSocket](../websocket.md) |
-| Migration runner | Versioned, checksummed, forward-only SQL | [Database](../database.md) |
+| Schema initializer | Applies the canonical `schema.sql` idempotently | [Database](../database.md) |
 
 ## Out of scope
 

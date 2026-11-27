@@ -1,14 +1,13 @@
 # Database
 
 KIWI uses PostgreSQL with plain JDBC. There is no ORM. SQL lives in DAO
-implementations and schema changes live in `db/migration`.
+implementations and the canonical database structure lives in
+`src/main/resources/schema.sql`.
 
-## Schema after all migrations
+## Schema
 
-`V2__expected_flow.sql` is the current shape for keys, messages, members, and
-epochs. `V4__restore_group_invites.sql` restores invite codes. `V1` remains the
-baseline; its comments describe an older sealed-sender design and are superseded
-by `V2`.
+`SchemaInitializer` applies `schema.sql` idempotently. The file creates missing
+tables, constraints, and indexes; it does not alter existing tables.
 
 ### `users`
 
@@ -138,45 +137,20 @@ Server-side session records backing JWT revocation.
 
 The raw JWT is never stored. The JWT `sid` claim points at this row.
 
-## Migration runner
-
-`SchemaMigrator` applies files named `V<number>__<description>.sql` from
-`db/migration` in numeric order.
-
-Behavior:
-
-- Each file runs in its own transaction.
-- Applied versions and SHA-256 checksums are stored in `schema_migrations`.
-- Editing an applied file is refused because the checksum changes.
-- A database created by the old hand-applied schema can be baselined so `V1` is
-  recorded without re-running.
-- Migrations are forward-only; there are no down migrations.
-
-Commands:
+## Applying the schema
 
 ```powershell
 .\gradlew.bat migrate
-.\gradlew.bat migrate --args="--baseline"
 ```
 
 Direct invocation:
 
 ```text
-java -cp <classpath> com.kiwi.server.config.SchemaMigrator [--baseline] [--dir PATH]
+java -cp <classpath> com.kiwi.server.config.SchemaInitializer
 ```
 
-## Migration history
-
-| Version | Purpose |
-|---|---|
-| `V1__initial_schema.sql` | Baseline schema. Historical comments describe the earlier sealed-sender design. |
-| `V2__expected_flow.sql` | Destructive dev reset. Adds conversation epochs, two-key bundles, attributed and recipient-routed messages, and drops the old delivery cursor. |
-| `V3__remove_group_invites.sql` | Drops the old `group_invite_codes` table. |
-| `V4__restore_group_invites.sql` | Recreates `group_invite_codes` for owner-issued, epoch-aware invite joins. |
-
-**`V2` truncates `users` with `CASCADE`.** All user-owned data is erased:
-accounts, profiles, conversations, members, sessions, messages, and key bundles.
-Existing users must register again. This is intentional for the course project.
+The initializer runs the whole file in one transaction. `CREATE TABLE IF NOT
+EXISTS` and `CREATE INDEX IF NOT EXISTS` make repeat runs safe.
 
 ## Transactions and concurrency
 

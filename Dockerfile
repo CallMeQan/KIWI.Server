@@ -19,8 +19,6 @@ WORKDIR /app
 
 COPY --from=build /build/build/install/kiwi-server/ /app/kiwi-server/
 
-COPY db/migration/ /app/kiwi-server/db/migration/
-
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint
 
 RUN addgroup -S kiwi \

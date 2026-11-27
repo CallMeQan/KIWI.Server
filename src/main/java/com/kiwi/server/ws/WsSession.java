@@ -7,10 +7,6 @@ import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.ScheduledFuture;
 
-/**
- * A registered WebSocket connection. The raw token is held in memory only so
- * inbound frames can be re-authenticated; it is never logged.
- */
 final class WsSession {
     private final Session session;
     private final UUID connectionId = UUID.randomUUID();
@@ -34,10 +30,6 @@ final class WsSession {
         return session;
     }
 
-    /**
-     * Unique per socket. Two sockets may share one login session, so this is the
-     * identity used to exclude the submitting socket from a push.
-     */
     UUID connectionId() {
         return connectionId;
     }

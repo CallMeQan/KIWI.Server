@@ -275,7 +275,7 @@ class AuthServiceIntegrationTest {
                     authService.authenticate(result.getToken());
                     validTokens++;
                 } catch (UnauthorizedException expected) {
-                    // The other login committed last and revoked this session.
+
                 }
             }
             assertEquals(1, validTokens);

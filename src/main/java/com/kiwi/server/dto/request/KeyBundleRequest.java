@@ -1,8 +1,5 @@
 package com.kiwi.server.dto.request;
 
-/**
- * Key bundle upload body. Values are opaque and are never normalized.
- */
 public class KeyBundleRequest {
     private String encryptionPublicKey;
     private String identitySigningPublicKey;

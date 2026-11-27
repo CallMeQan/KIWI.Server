@@ -13,10 +13,6 @@ import java.nio.charset.StandardCharsets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Converts expected and unexpected failures into the uniform API envelope.
- * Stack traces stay in the server log; clients receive a generic 500 message.
- */
 public final class GlobalExceptionHandler {
     private static final Logger logger = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 

@@ -93,10 +93,8 @@ public final class Main {
 
         this.server = new Server(config.getPort());
 
-        // NOTE: To create new route, create new file in package http and inherit BaseServlet.java
         ServletContextHandler context = new ServletContextHandler("/");
 
-        // DAO init
         UserDao userDao = new UserDaoImpl(database);
         ProfileDao profileDao = new ProfileDaoImpl(database);
         AuthSessionDao sessionDao = new AuthSessionDaoImpl(database);
@@ -107,7 +105,6 @@ public final class Main {
         FileAttachmentDao fileAttachmentDao = new FileAttachmentDaoImpl(database);
         DeliveryTokenDao deliveryTokenDao = new DeliveryTokenDaoImpl(database);
 
-        // Service init
         AuthServiceImpl authServiceImpl = new AuthServiceImpl(database, userDao,
                 profileDao, keyBundleDao, sessionDao, new BCryptPasswordHasher(),
                 new JwtTokenService(config.getJwtSecret(), JWT_ISSUER),
@@ -131,44 +128,26 @@ public final class Main {
                 EnumSet.of(DispatcherType.REQUEST));
 
         context.addServlet(new ServletHolder(new HealthServlet()), "/api/health");
-        /*
-        Auth:
-        - POST /api/auth/register,
-        - POST /api/auth/login,
-        - POST /api/auth/logout,
-        - GET /api/auth/me
 
-        If user forget password = lost account forever, true E2EE server blind
-         */
         context.addServlet(new ServletHolder(new AuthServlet(authServiceImpl)), "/api/auth/*");
 
-        // Users: GET /api/users/search?username=<exact>
         context.addServlet(new ServletHolder(new UserServlet(userService)),
                 "/api/users/*");
 
-        // Conversations: direct/group create, list, get, owner metadata update.
         context.addServlet(new ServletHolder(new ConversationServlet(
                 conversationService, groupInviteService)), "/api/conversations/*");
 
-        // Messages: POST /api/messages, GET /api/messages/:conversationId
         context.addServlet(new ServletHolder(new MessageServlet(messageService)),
                 "/api/messages/*");
 
-        // Global sync stream: GET /api/sync?since=&limit=
         context.addServlet(new ServletHolder(new SyncServlet(messageService)),
                 "/api/sync");
 
-        // Key bundle: PUT /api/keys/bundle, GET /api/keys/bundle/:userId
-        // Compatibility alias: GET /api/keys/:userId
         context.addServlet(new ServletHolder(new KeyBundleServlet(keyService)), "/api/keys/*");
 
-        // Files: POST /api/files/token (JWT), POST /api/files (Delivery), GET /api/files/:fileId (JWT)
         context.addServlet(new ServletHolder(new FileServlet(fileService,
                 deliveryTokenService, AppConfig.MAX_FILE_BYTES)), "/api/files/*");
 
-
-        // WebSocket: authenticated realtime push. The upgrade filter handles
-        // real upgrades; WsServlet answers plain HTTP with 426.
         WsServlet wsServlet = new WsServlet(authServiceImpl, messageService,
                 wsSessionRegistry);
         context.addServlet(new ServletHolder(wsServlet), "/ws");
@@ -179,7 +158,6 @@ public final class Main {
                     container.addMapping("/ws", wsServlet.creator());
                 });
 
-        // This handle Not Found for random path.
         context.addServlet(new ServletHolder(new NotFoundServlet()), "/*");
 
         server.setHandler(context);

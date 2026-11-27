@@ -8,9 +8,6 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
-/**
- * WebSocket envelope. Null fields are omitted on the wire.
- */
 public class WsEnvelope {
     private String type;
     private Long conversationId;

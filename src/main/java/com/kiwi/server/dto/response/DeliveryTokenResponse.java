@@ -2,9 +2,6 @@ package com.kiwi.server.dto.response;
 
 import java.time.Instant;
 
-/**
- * Response body for a minted file upload token.
- */
 public class DeliveryTokenResponse {
     private String token;
     private String tokenType;

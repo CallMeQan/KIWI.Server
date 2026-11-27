@@ -94,7 +94,7 @@ class FileHttpIntegrationTest {
             try {
                 app.stop();
             } catch (Exception ignored) {
-                // The assertions already report the actual failure.
+
             }
         }
         if (database != null) {
@@ -128,7 +128,7 @@ class FileHttpIntegrationTest {
                     try {
                         Files.deleteIfExists(path);
                     } catch (IOException ignored) {
-                        // Best-effort test cleanup.
+
                     }
                 });
             }

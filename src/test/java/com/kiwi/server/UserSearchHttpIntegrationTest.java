@@ -71,7 +71,7 @@ class UserSearchHttpIntegrationTest {
             try {
                 app.stop();
             } catch (Exception ignored) {
-                // The assertions already report the actual failure.
+
             }
         }
         if (database != null) {

@@ -2,9 +2,6 @@ package com.kiwi.server.service.invite;
 
 import java.time.Instant;
 
-/**
- * The one-time view of a freshly minted invite. The raw code is never stored.
- */
 public final class IssuedInvite {
     private final long inviteId;
     private final String code;

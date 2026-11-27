@@ -20,10 +20,6 @@ public interface ConversationDao {
 
     Optional<Conversation> findDirectByPair(long lowUserId, long highUserId);
 
-    /**
-     * Locks the conversation row for the current transaction. Returns false
-     * when the row does not exist.
-     */
     boolean lockConversation(long conversationId);
 
     boolean addMember(long conversationId, long userId, MemberRole role,
@@ -39,10 +35,6 @@ public interface ConversationDao {
 
     List<Long> findMemberIds(long conversationId);
 
-    /**
-     * Members allowed to receive a message with the given id: those whose
-     * per-conversation history floor is strictly below it.
-     */
     List<Long> findMemberIdsWithHistoryFloorBelow(long conversationId, long messageId);
 
     List<ConversationMember> findMembers(long conversationId);

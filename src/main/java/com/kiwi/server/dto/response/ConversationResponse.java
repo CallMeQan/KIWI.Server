@@ -3,9 +3,6 @@ package com.kiwi.server.dto.response;
 import java.time.Instant;
 import java.util.List;
 
-/**
- * Conversation routing view. encryptedMeta is returned exactly as stored.
- */
 public class ConversationResponse {
     private long conversationId;
     private String type;

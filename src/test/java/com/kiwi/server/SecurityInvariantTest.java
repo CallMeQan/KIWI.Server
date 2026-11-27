@@ -12,10 +12,6 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Guards the blind-relay invariant. Server layers that handle user content must
- * not import content cryptography or decode opaque key material.
- */
 class SecurityInvariantTest {
     private static final Path SOURCE_ROOT = Path.of("src/main/java/com/kiwi/server");
     private static final Set<String> SCANNED_PACKAGES = Set.of(

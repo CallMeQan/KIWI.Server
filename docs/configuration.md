@@ -17,8 +17,8 @@ logged validation error.
 | `KIWI_TOKEN_TTL_MIN` | No | `1440` | Access-token and session lifetime in minutes. Must be positive. |
 | `KIWI_UPLOAD_DIR` | No | `./uploads` | Root for encrypted file blobs. `files/` is created below it. |
 | `KIWI_HOST_PORT` | No | `8080` | Host port published by `compose.yaml`. Not read by the server. |
-| `KIWI_MIGRATE_ATTEMPTS` | No | `30` | Docker entrypoint migration attempts before giving up. |
-| `KIWI_MIGRATE_SECONDS` | No | `2` | Docker entrypoint delay between migration attempts, in seconds. |
+| `KIWI_MIGRATE_ATTEMPTS` | No | `30` | Docker entrypoint schema-initialization attempts before giving up. |
+| `KIWI_MIGRATE_SECONDS` | No | `2` | Docker entrypoint delay between schema-initialization attempts, in seconds. |
 
 ## Docker Compose variables
 
@@ -54,5 +54,5 @@ These are code constants, not environment variables.
 
 ## Related docs
 
-- [Database](database.md) for migration behavior.
+- [Database](database.md) for schema behavior.
 - [Security](security.md) for authentication decisions.

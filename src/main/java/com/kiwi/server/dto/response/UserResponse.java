@@ -15,7 +15,6 @@ public final class UserResponse {
         this.createdAt = createdAt;
     }
 
-
     public long getUserId() {
         return userId;
     }

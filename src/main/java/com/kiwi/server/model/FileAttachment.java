@@ -2,12 +2,6 @@ package com.kiwi.server.model;
 
 import java.time.Instant;
 
-/**
- * Metadata for one opaque ciphertext blob. The blob itself lives on disk.
- *
- * <p>There is deliberately no uploader field: the server must not learn who
- * uploaded a file.</p>
- */
 public class FileAttachment {
     private long fileId;
     private String storagePath;

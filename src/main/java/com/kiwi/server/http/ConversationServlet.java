@@ -30,19 +30,6 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Conversation routes.
- *
- * <ul>
- *   <li>{@code POST /api/conversations/direct}</li>
- *   <li>{@code POST /api/conversations/group}</li>
- *   <li>{@code GET /api/conversations}</li>
- *   <li>{@code GET /api/conversations/{id}}</li>
- *   <li>{@code PUT /api/conversations/{id}/meta}</li>
- *   <li>{@code POST/DELETE /api/conversations/{id}/invites}</li>
- *   <li>{@code POST /api/conversations/join}</li>
- * </ul>
- */
 public final class ConversationServlet extends BaseServlet {
     private static final Logger logger = LoggerFactory.getLogger(ConversationServlet.class);
     private static final String DIRECT = "direct";

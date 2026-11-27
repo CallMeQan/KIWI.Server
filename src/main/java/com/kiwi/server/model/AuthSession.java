@@ -3,9 +3,6 @@ package com.kiwi.server.model;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Server-side session record. The JWT's "sid" claim points here.
- */
 public class AuthSession {
     private UUID sessionId;
     private long userId;

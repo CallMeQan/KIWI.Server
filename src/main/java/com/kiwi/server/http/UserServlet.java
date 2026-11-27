@@ -12,13 +12,6 @@ import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * User lookup routes.
- *
- * <ul>
- *   <li>{@code GET /api/users/search?username=<exact>}</li>
- * </ul>
- */
 public final class UserServlet extends BaseServlet {
     private static final Logger logger = LoggerFactory.getLogger(UserServlet.class);
     private static final String SEARCH = "search";

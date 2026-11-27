@@ -23,15 +23,6 @@ import java.nio.file.Files;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Opaque file routes.
- *
- * <ul>
- *   <li>{@code POST /api/files/token} — mint a single-use upload token (JWT).</li>
- *   <li>{@code POST /api/files} — upload ciphertext (delivery token).</li>
- *   <li>{@code GET /api/files/{fileId}} — download ciphertext (JWT).</li>
- * </ul>
- */
 public final class FileServlet extends BaseServlet {
     private static final Logger logger = LoggerFactory.getLogger(FileServlet.class);
     private static final String TOKEN_PATH = "token";

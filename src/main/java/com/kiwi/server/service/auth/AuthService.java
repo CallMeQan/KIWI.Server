@@ -1,6 +1,5 @@
 package com.kiwi.server.service.auth;
 
-
 import java.util.UUID;
 
 public interface AuthService {

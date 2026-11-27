@@ -4,7 +4,6 @@ import com.kiwi.server.dao.KeyBundleDao;
 import com.kiwi.server.exception.NotFoundException;
 import com.kiwi.server.model.KeyBundle;
 
-
 public final class KeyServiceImpl implements KeyService {
     private static final String BUNDLE_NOT_FOUND = "Key bundle not found";
 

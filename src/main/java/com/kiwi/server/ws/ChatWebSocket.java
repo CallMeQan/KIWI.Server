@@ -15,9 +15,6 @@ import org.eclipse.jetty.websocket.api.Session;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * One authenticated WebSocket connection. Payloads are relayed unchanged.
- */
 public final class ChatWebSocket implements Session.Listener.AutoDemanding {
     private static final Logger logger = LoggerFactory.getLogger(ChatWebSocket.class);
     private static final int POLICY_VIOLATION = 1008;

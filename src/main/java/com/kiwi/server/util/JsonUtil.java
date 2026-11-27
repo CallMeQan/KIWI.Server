@@ -8,12 +8,6 @@ import com.google.gson.JsonSerializer;
 
 import java.time.Instant;
 
-/**
- * Shared Gson instance.
- *
- * Nulls are serialized so every response contains "message" and "data" keys,
- * as required by the API envelope. Instants are ISO-8601 UTC strings.
- */
 public final class JsonUtil {
     public static final Gson GSON = new GsonBuilder()
             .serializeNulls()
@@ -25,10 +19,6 @@ public final class JsonUtil {
                             Instant.parse(json.getAsString()))
             .create();
 
-    /**
-     * Omits null fields. Used by the WebSocket envelope, where absent fields
-     * mean "not applicable".
-     */
     public static final Gson GSON_COMPACT = new GsonBuilder()
             .registerTypeAdapter(Instant.class,
                     (JsonSerializer<Instant>) (value, type, context) ->

@@ -2,9 +2,6 @@ package com.kiwi.server.dto.response;
 
 import java.time.Instant;
 
-/**
- * Public key bundle response. Values are returned exactly as stored.
- */
 public class KeyBundleResponse {
     private long userId;
     private String encryptionPublicKey;

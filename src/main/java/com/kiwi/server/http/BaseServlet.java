@@ -16,13 +16,6 @@ import java.nio.charset.StandardCharsets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Base controller for all API servlets.
- *
- * Subclasses implement {@link #handleRequest(HttpServletRequest, HttpServletResponse)}
- * and are free to use ordinary servlet calls. This class guarantees that every
- * failure becomes the same JSON envelope instead of Jetty's HTML error page.
- */
 public abstract class BaseServlet extends HttpServlet {
     private static final Logger logger = LoggerFactory.getLogger(BaseServlet.class);
 
@@ -60,10 +53,6 @@ public abstract class BaseServlet extends HttpServlet {
         return value;
     }
 
-    /**
-     * Reads a JSON body, returning {@code null} when the request has no bytes.
-     * Content-Length is not trusted: chunked requests report -1.
-     */
     protected static <T> T readJsonOptional(HttpServletRequest req, Class<T> type)
             throws IOException {
         long declaredLength = req.getContentLengthLong();
@@ -89,9 +78,6 @@ public abstract class BaseServlet extends HttpServlet {
         }
     }
 
-    /**
-     * Returns the authenticated user ID set by {@link AuthFilter}.
-     */
     protected static long requireUserId(HttpServletRequest req) {
         Object value = req.getAttribute(AuthFilter.ATTRIBUTE_USER_ID);
         if (value instanceof Number) {
