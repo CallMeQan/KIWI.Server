@@ -34,8 +34,7 @@ public final class SchemaInitializer {
         ClassLoader loader = SchemaInitializer.class.getClassLoader();
         try (InputStream stream = loader.getResourceAsStream(SCHEMA_RESOURCE)) {
             if (stream == null) {
-                throw new IllegalStateException("Missing schema resource: "
-                        + SCHEMA_RESOURCE);
+                throw new IllegalStateException("Missing schema resource: " + SCHEMA_RESOURCE);
             }
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {

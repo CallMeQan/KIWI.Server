@@ -28,8 +28,8 @@ public final class WsServlet extends BaseServlet {
     }
 
     public JettyWebSocketCreator creator() {
-        return (JettyServerUpgradeRequest request, JettyServerUpgradeResponse response) -> {
-            HttpServletRequest httpRequest = request.getHttpServletRequest();
+        return (JettyServerUpgradeRequest req, JettyServerUpgradeResponse res) -> {
+            HttpServletRequest httpRequest = req.getHttpServletRequest();
             String token = httpRequest.getParameter("token");
             AuthenticatedUser user = null;
             if (token != null && !token.isBlank()) {

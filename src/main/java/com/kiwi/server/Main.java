@@ -85,16 +85,16 @@ public final class Main {
 
         try {
             Files.createDirectories(config.getUploadDir().resolve("files"));
-            logger.info("Upload directory ready: {}", config.getUploadDir());
+            logger.info("Upload folder: {}", config.getUploadDir());
         } catch (IOException e) {
-            throw new IllegalStateException("Could not create upload directory: "
-                    + config.getUploadDir(), e);
+            throw new IllegalStateException("Error create upload folder: " + config.getUploadDir(), e);
         }
 
         this.server = new Server(config.getPort());
 
         ServletContextHandler context = new ServletContextHandler("/");
 
+        // DAO - Data Access Object
         UserDao userDao = new UserDaoImpl(database);
         ProfileDao profileDao = new ProfileDaoImpl(database);
         AuthSessionDao sessionDao = new AuthSessionDaoImpl(database);
@@ -105,72 +105,88 @@ public final class Main {
         FileAttachmentDao fileAttachmentDao = new FileAttachmentDaoImpl(database);
         DeliveryTokenDao deliveryTokenDao = new DeliveryTokenDaoImpl(database);
 
-        AuthServiceImpl authServiceImpl = new AuthServiceImpl(database, userDao,
-                profileDao, keyBundleDao, sessionDao, new BCryptPasswordHasher(),
+        // Auth service
+        AuthServiceImpl authServiceImpl = new AuthServiceImpl(database, userDao, profileDao, keyBundleDao, sessionDao,
+                new BCryptPasswordHasher(),
                 new JwtTokenService(config.getJwtSecret(), JWT_ISSUER),
-                config.getTokenTtlMinutes());
+                config.getTokenTtlMinutes()
+        );
         authServiceImpl.setSessionListener(wsSessionRegistry);
+        context.addFilter(new FilterHolder(new AuthFilter(authServiceImpl)), "/api/*",
+                EnumSet.of(DispatcherType.REQUEST));
+        context.addServlet(new ServletHolder(new AuthServlet(authServiceImpl)), "/api/auth/*");
+
+        // key service
         KeyService keyService = new KeyServiceImpl(keyBundleDao);
+        context.addServlet(new ServletHolder(new KeyBundleServlet(keyService)), "/api/keys/*");
+
+        // User service
         UserService userService = new UserServiceImpl(userDao);
+        context.addServlet(new ServletHolder(new UserServlet(userService)), "/api/users/*");
+
+        // conversation service
         ConversationService conversationService = new ConversationServiceImpl(
-                database, conversationDao, userDao, groupInviteCodeDao, wsSessionRegistry);
-        GroupInviteService groupInviteService = new GroupInviteServiceImpl(database,
-                conversationDao, groupInviteCodeDao, wsSessionRegistry);
+                database,
+                conversationDao, userDao, groupInviteCodeDao,
+                wsSessionRegistry
+        );
+        GroupInviteService groupInviteService = new GroupInviteServiceImpl(
+                database,
+                conversationDao, groupInviteCodeDao,
+                wsSessionRegistry
+        );
+        context.addServlet(new ServletHolder(new ConversationServlet(
+                conversationService, groupInviteService)
+        ), "/api/conversations/*");
+
+        // message service
         MessageService messageService = new MessageServiceImpl(database,
                 conversationDao, messageDao, wsSessionRegistry);
-        FileService fileService = new FileServiceImpl(fileAttachmentDao,
-                config.getUploadDir(), AppConfig.MAX_FILE_BYTES);
+        context.addServlet(new ServletHolder(new MessageServlet(messageService)), "/api/messages/*");
+        context.addServlet(new ServletHolder(new SyncServlet(messageService)), "/api/sync");
+
+        // file service
+        FileService fileService = new FileServiceImpl(
+                fileAttachmentDao, config.getUploadDir(),
+                AppConfig.MAX_FILE_BYTES
+        );
         DeliveryTokenService deliveryTokenService = new DeliveryTokenServiceImpl(
                 deliveryTokenDao,
                 Duration.ofMinutes(AppConfig.DELIVERY_TOKEN_TTL_MIN));
+        context.addServlet(new ServletHolder(new FileServlet(
+                fileService,deliveryTokenService,
+                AppConfig.MAX_FILE_BYTES)
+        ), "/api/files/*");
 
-        context.addFilter(new FilterHolder(new AuthFilter(authServiceImpl)), "/api/*",
-                EnumSet.of(DispatcherType.REQUEST));
-
+        // checking health by pinging to https://kiwi.vgushare.org/api/health
         context.addServlet(new ServletHolder(new HealthServlet()), "/api/health");
 
-        context.addServlet(new ServletHolder(new AuthServlet(authServiceImpl)), "/api/auth/*");
-
-        context.addServlet(new ServletHolder(new UserServlet(userService)),
-                "/api/users/*");
-
-        context.addServlet(new ServletHolder(new ConversationServlet(
-                conversationService, groupInviteService)), "/api/conversations/*");
-
-        context.addServlet(new ServletHolder(new MessageServlet(messageService)),
-                "/api/messages/*");
-
-        context.addServlet(new ServletHolder(new SyncServlet(messageService)),
-                "/api/sync");
-
-        context.addServlet(new ServletHolder(new KeyBundleServlet(keyService)), "/api/keys/*");
-
-        context.addServlet(new ServletHolder(new FileServlet(fileService,
-                deliveryTokenService, AppConfig.MAX_FILE_BYTES)), "/api/files/*");
-
-        WsServlet wsServlet = new WsServlet(authServiceImpl, messageService,
-                wsSessionRegistry);
+        // websocket stuff
+        WsServlet wsServlet = new WsServlet(
+                authServiceImpl, messageService,
+                wsSessionRegistry
+        );
         context.addServlet(new ServletHolder(wsServlet), "/ws");
-        JettyWebSocketServletContainerInitializer.configure(context,
-                (servletContext, container) -> {
-                    container.setIdleTimeout(Duration.ofSeconds(60));
-                    container.setMaxTextMessageSize(1_048_576);
-                    container.addMapping("/ws", wsServlet.creator());
-                });
+
+        JettyWebSocketServletContainerInitializer.configure(context, (_, container) -> {
+            container.setIdleTimeout(Duration.ofSeconds(60));
+            container.setMaxTextMessageSize(1048576); // max text size is 1MB
+            container.addMapping("/ws", wsServlet.creator());
+        });
 
         context.addServlet(new ServletHolder(new NotFoundServlet()), "/*");
 
         server.setHandler(context);
         server.setStopAtShutdown(true);
-        server.setStopTimeout(5_000L);
-        logger.info("HTTP routes configured");
+        server.setStopTimeout(5000L);
+        logger.info("HTTP routes initialized");
     }
 
     public void start() throws Exception {
         server.start();
         URI uri = server.getURI();
         logger.info("Server listening on {}", uri);
-        logger.info("Database access configured");
+        logger.info("Database initialized");
     }
 
     public void join() throws InterruptedException {
@@ -181,7 +197,7 @@ public final class Main {
         if (!server.isStopped()) {
             wsSessionRegistry.closeAll();
             server.stop();
-            logger.info("KIWI server stopped");
+            logger.info("Server stopped");
         }
     }
 
@@ -195,7 +211,7 @@ public final class Main {
     }
 
     public static void main(String[] args) {
-        logger.info("Starting KIWI server");
+        logger.info("Starting server");
 
         AppConfig config;
         try {
@@ -220,7 +236,7 @@ public final class Main {
             try {
                 app.stop();
             } catch (Exception e) {
-                logger.error("Failed to stop server cleanly", e);
+                logger.error("Error to stop server: ", e);
             }
         }
     }

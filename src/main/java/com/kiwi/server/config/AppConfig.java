@@ -14,15 +14,16 @@ public final class AppConfig {
     public static final String DEFAULT_DB_URL = "jdbc:postgresql://localhost:5432/mydb";
     public static final String DEFAULT_DB_USER = "postgres";
     public static final Path DEFAULT_UPLOAD_DIR = Path.of("./uploads");
-    public static final long DEFAULT_TOKEN_TTL_MIN = 1440L;
     public static final int MIN_JWT_SECRET_BYTES = 32;
 
-    public static final long MAX_FILE_BYTES = 26_214_400L;
+    public static final long MAX_FILE_BYTES = 26214400L; // 25 MB
+
+    public static final long DEFAULT_TOKEN_TTL_MIN = 1440L;
 
     public static final long DELIVERY_TOKEN_TTL_MIN = 10L;
 
     public static final long DEFAULT_INVITE_TTL_MIN = 1440L;
-    public static final long MAX_INVITE_TTL_MIN = 43_200L;
+    public static final long MAX_INVITE_TTL_MIN = 43200L;
 
     private final int port;
     private final String dbUrl;
@@ -32,8 +33,11 @@ public final class AppConfig {
     private final Path uploadDir;
     private final long tokenTtlMinutes;
 
-    private AppConfig(int port, String dbUrl, String dbUser, String dbPassword,
-                      String jwtSecret, Path uploadDir, long tokenTtlMinutes) {
+    private AppConfig(int port,
+                      String dbUrl, String dbUser, String dbPassword,
+                      String jwtSecret, Path uploadDir,
+                      long tokenTtlMinutes
+    ) {
         this.port = port;
         this.dbUrl = dbUrl;
         this.dbUser = dbUser;
@@ -46,11 +50,11 @@ public final class AppConfig {
 
     public static AppConfig fromEnv() {
         Dotenv env = Dotenv.load();
-        return fromLookup(key -> env.get(key));
+        return fromLookup(env::get);
     }
 
     public static AppConfig from(Map<String, String> values) {
-        return fromLookup(key -> values.get(key));
+        return fromLookup(values::get);
     }
 
     private static AppConfig fromLookup(Function<String, String> lookup) {
@@ -66,44 +70,45 @@ public final class AppConfig {
         Path uploadDir = Path.of(valueOrDefault(lookup.apply("KIWI_UPLOAD_DIR"),
                 DEFAULT_UPLOAD_DIR.toString()));
 
-        if (jwtSecret != null
-                && jwtSecret.getBytes(StandardCharsets.UTF_8).length < MIN_JWT_SECRET_BYTES) {
-            errors.add("KIWI_JWT_SECRET must be at least " + MIN_JWT_SECRET_BYTES
-                    + " UTF-8 bytes");
+        if (jwtSecret != null && jwtSecret.getBytes(StandardCharsets.UTF_8).length < MIN_JWT_SECRET_BYTES) {
+            errors.add("KIWI_JWT_SECRET must be at least " + MIN_JWT_SECRET_BYTES + " UTF-8 bytes");
         }
 
         if (!errors.isEmpty()) {
-            throw new IllegalStateException("Invalid KIWI configuration:\n - "
-                    + String.join("\n - ", errors));
+            throw new IllegalStateException("Invalid KIWI configuration:\n" + String.join("\n - ", errors));
         }
 
-        return new AppConfig(port, dbUrl, dbUser, dbPassword, jwtSecret, uploadDir,
-                tokenTtl);
+        return new AppConfig(port,
+                dbUrl, dbUser, dbPassword,
+                jwtSecret, uploadDir, tokenTtl
+        );
     }
 
-    public static AppConfig of(int port, String dbUrl, String dbUser, String dbPassword,
-                               String jwtSecret, Path uploadDir, long tokenTtlMinutes) {
+    public static AppConfig of(int port,
+                               String dbUrl, String dbUser, String dbPassword,
+                               String jwtSecret, Path uploadDir,
+                               long tokenTtlMinutes
+    ) {
         return new AppConfig(port, dbUrl, dbUser, dbPassword, jwtSecret, uploadDir,
                 tokenTtlMinutes);
     }
 
     private void validate() {
-        if (port < 0 || port > 65_535) {
+        if (port < 0 || port > 65535) {
             throw new IllegalArgumentException("Port must be between 0 and 65535: " + port);
         }
         if (dbUrl == null || dbUrl.isBlank()) {
-            throw new IllegalArgumentException("Database URL is required");
+            throw new IllegalArgumentException("Missing Database URL");
         }
         if (dbUser == null || dbUser.isBlank()) {
-            throw new IllegalArgumentException("Database user is required");
+            throw new IllegalArgumentException("Missing Database user");
         }
         if (dbPassword == null || dbPassword.isBlank()) {
-            throw new IllegalArgumentException("Database password is required");
+            throw new IllegalArgumentException("Missing Database password");
         }
         if (jwtSecret == null
                 || jwtSecret.getBytes(StandardCharsets.UTF_8).length < MIN_JWT_SECRET_BYTES) {
-            throw new IllegalArgumentException("JWT secret must be at least "
-                    + MIN_JWT_SECRET_BYTES + " UTF-8 bytes");
+            throw new IllegalArgumentException("JWT secret must be at least " + MIN_JWT_SECRET_BYTES + " UTF-8 bytes");
         }
         if (uploadDir == null) {
             throw new IllegalArgumentException("Upload directory is required");
@@ -113,8 +118,9 @@ public final class AppConfig {
         }
     }
 
-    private static String required(Function<String, String> lookup, String name,
-                                   List<String> errors) {
+    private static String required(Function<String, String> lookup,
+                                   String name, List<String> errors
+    ) {
         String value = lookup.apply(name);
         if (value == null || value.isBlank()) {
             errors.add(name + " is required");

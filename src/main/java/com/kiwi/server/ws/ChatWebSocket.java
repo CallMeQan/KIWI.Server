@@ -70,8 +70,7 @@ public final class ChatWebSocket implements Session.Listener.AutoDemanding {
         } else if (type.equals("MESSAGE")) {
             handleMessage(envelope);
         } else {
-            registry.send(wsSession,
-                    WsEnvelope.error("Unsupported envelope type", envelope.getClientMsgId()));
+            registry.send(wsSession, WsEnvelope.error("Unsupported envelope type", envelope.getClientMsgId()));
         }
     }
 
@@ -101,10 +100,8 @@ public final class ChatWebSocket implements Session.Listener.AutoDemanding {
             registry.send(wsSession, WsEnvelope.error(e.getMessage(),
                     envelope.getClientMsgId()));
         } catch (RuntimeException e) {
-            logger.warn("WebSocket message failed userId={} error={}", user.getUserId(),
-                    e.getClass().getSimpleName());
-            registry.send(wsSession, WsEnvelope.error("Internal server error",
-                    envelope.getClientMsgId()));
+            logger.warn("WebSocket message failed userId={} error={}", user.getUserId(), e.getClass().getSimpleName());
+            registry.send(wsSession, WsEnvelope.error("Internal server error", envelope.getClientMsgId()));
         }
     }
 
