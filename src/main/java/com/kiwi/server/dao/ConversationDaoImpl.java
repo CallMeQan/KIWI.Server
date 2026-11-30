@@ -1,11 +1,11 @@
 package com.kiwi.server.dao;
 
-import com.kiwi.server.model.MemberRole;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.model.Conversation;
 import com.kiwi.server.model.ConversationMember;
 import com.kiwi.server.model.DirectConversation;
 import com.kiwi.server.model.GroupConversation;
+import com.kiwi.server.model.MemberRole;
 import com.kiwi.server.util.JdbcUtil;
 
 import java.sql.PreparedStatement;
@@ -90,111 +90,62 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public DirectConversation insertDirect(long lowUserId, long highUserId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(INSERT_DIRECT_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(INSERT_DIRECT_SQL)) {
                 statement.setLong(1, lowUserId);
                 statement.setLong(2, highUserId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    if (!resultSet.next()) {
-                        throw new SQLException(
-                                "Direct conversation insert did not return a row");
-                    }
-                    DirectConversation conversation = new DirectConversation();
-                    conversation.setConversationId(resultSet.getLong("conversation_id"));
-                    conversation.setDirectUserLow(lowUserId);
-                    conversation.setDirectUserHigh(highUserId);
-                    conversation.setLastMsgId(resultSet.getLong("last_msg_id"));
-                    conversation.setEpoch(resultSet.getLong("epoch"));
-                    conversation.setCreatedAt(JdbcUtil.toInstant(
-                            resultSet.getObject("created_at", OffsetDateTime.class)));
-                    return conversation;
-                }
+                return readInsertedDirect(statement, lowUserId, highUserId);
             }
         });
     }
 
     @Override
     public GroupConversation insertGroup(String encryptedMeta) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(INSERT_GROUP_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(INSERT_GROUP_SQL)) {
                 statement.setString(1, encryptedMeta);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    if (!resultSet.next()) {
-                        throw new SQLException(
-                                "Group conversation insert did not return a row");
-                    }
-                    GroupConversation conversation = new GroupConversation();
-                    conversation.setConversationId(resultSet.getLong("conversation_id"));
-                    conversation.setEncryptedMeta(resultSet.getString("encrypted_meta"));
-                    conversation.setLastMsgId(resultSet.getLong("last_msg_id"));
-                    conversation.setEpoch(resultSet.getLong("epoch"));
-                    conversation.setCreatedAt(JdbcUtil.toInstant(
-                            resultSet.getObject("created_at", OffsetDateTime.class)));
-                    return conversation;
-                }
+                return readInsertedGroup(statement);
             }
         });
     }
 
     @Override
     public Optional<Conversation> findById(long conversationId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_BY_ID_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_BY_ID_SQL)) {
                 statement.setLong(1, conversationId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    return resultSet.next()
-                            ? Optional.of(mapConversation(resultSet))
-                            : Optional.empty();
-                }
+                return findOneConversation(statement);
             }
         });
     }
 
     @Override
     public List<Conversation> findByUserId(long userId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_BY_USER_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_BY_USER_SQL)) {
                 statement.setLong(1, userId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    List<Conversation> conversations = new ArrayList<>();
-                    while (resultSet.next()) {
-                        conversations.add(mapConversation(resultSet));
-                    }
-                    return conversations;
-                }
+                return findAllConversations(statement);
             }
         });
     }
 
     @Override
     public Optional<Conversation> findDirectByPair(long lowUserId, long highUserId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_DIRECT_BY_PAIR_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_DIRECT_BY_PAIR_SQL)) {
                 statement.setLong(1, lowUserId);
                 statement.setLong(2, highUserId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    return resultSet.next()
-                            ? Optional.of(mapConversation(resultSet))
-                            : Optional.empty();
-                }
+                return findOneConversation(statement);
             }
         });
     }
 
     @Override
     public boolean lockConversation(long conversationId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(LOCK_CONVERSATION_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(LOCK_CONVERSATION_SQL)) {
                 statement.setLong(1, conversationId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    return resultSet.next();
-                }
+                return hasRow(statement);
             }
         });
     }
@@ -202,9 +153,8 @@ public final class ConversationDaoImpl implements ConversationDao {
     @Override
     public boolean addMember(long conversationId, long userId, MemberRole role,
                              long historyFloorMsgId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(ADD_MEMBER_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(ADD_MEMBER_SQL)) {
                 statement.setLong(1, conversationId);
                 statement.setLong(2, userId);
                 statement.setString(3, role.name());
@@ -216,25 +166,18 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public long bumpEpoch(long conversationId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(BUMP_EPOCH_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(BUMP_EPOCH_SQL)) {
                 statement.setLong(1, conversationId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    if (!resultSet.next()) {
-                        throw new SQLException("Epoch bump did not return a row");
-                    }
-                    return resultSet.getLong("epoch");
-                }
+                return readEpoch(statement);
             }
         });
     }
 
     @Override
     public boolean removeMember(long conversationId, long userId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(REMOVE_MEMBER_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(REMOVE_MEMBER_SQL)) {
                 statement.setLong(1, conversationId);
                 statement.setLong(2, userId);
                 return statement.executeUpdate() == 1;
@@ -244,47 +187,32 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public boolean isMember(long conversationId, long userId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(IS_MEMBER_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(IS_MEMBER_SQL)) {
                 statement.setLong(1, conversationId);
                 statement.setLong(2, userId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    return resultSet.next();
-                }
+                return hasRow(statement);
             }
         });
     }
 
     @Override
     public Optional<ConversationMember> findMember(long conversationId, long userId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_MEMBER_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_MEMBER_SQL)) {
                 statement.setLong(1, conversationId);
                 statement.setLong(2, userId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    return resultSet.next()
-                            ? Optional.of(mapMember(resultSet))
-                            : Optional.empty();
-                }
+                return findOneMember(statement);
             }
         });
     }
 
     @Override
     public List<Long> findMemberIds(long conversationId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_MEMBER_IDS_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_MEMBER_IDS_SQL)) {
                 statement.setLong(1, conversationId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    List<Long> memberIds = new ArrayList<>();
-                    while (resultSet.next()) {
-                        memberIds.add(resultSet.getLong("user_id"));
-                    }
-                    return memberIds;
-                }
+                return findUserIds(statement);
             }
         });
     }
@@ -292,44 +220,29 @@ public final class ConversationDaoImpl implements ConversationDao {
     @Override
     public List<Long> findMemberIdsWithHistoryFloorBelow(long conversationId,
                                                          long messageId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_PUSH_MEMBER_IDS_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_PUSH_MEMBER_IDS_SQL)) {
                 statement.setLong(1, conversationId);
                 statement.setLong(2, messageId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    List<Long> memberIds = new ArrayList<>();
-                    while (resultSet.next()) {
-                        memberIds.add(resultSet.getLong("user_id"));
-                    }
-                    return memberIds;
-                }
+                return findUserIds(statement);
             }
         });
     }
 
     @Override
     public List<ConversationMember> findMembers(long conversationId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_MEMBERS_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_MEMBERS_SQL)) {
                 statement.setLong(1, conversationId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    List<ConversationMember> members = new ArrayList<>();
-                    while (resultSet.next()) {
-                        members.add(mapMember(resultSet));
-                    }
-                    return members;
-                }
+                return findAllMembers(statement);
             }
         });
     }
 
     @Override
     public boolean updateEncryptedMeta(long conversationId, String encryptedMeta) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(UPDATE_META_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(UPDATE_META_SQL)) {
                 statement.setString(1, encryptedMeta);
                 statement.setLong(2, conversationId);
                 return statement.executeUpdate() == 1;
@@ -339,9 +252,8 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public boolean advanceLastMsgId(long conversationId, long messageId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(ADVANCE_LAST_MSG_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(ADVANCE_LAST_MSG_SQL)) {
                 statement.setLong(1, messageId);
                 statement.setLong(2, conversationId);
                 return statement.executeUpdate() == 1;
@@ -351,29 +263,118 @@ public final class ConversationDaoImpl implements ConversationDao {
 
     @Override
     public boolean deleteById(long conversationId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(DELETE_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(DELETE_SQL)) {
                 statement.setLong(1, conversationId);
                 return statement.executeUpdate() == 1;
             }
         });
     }
 
+    private static DirectConversation readInsertedDirect(PreparedStatement statement,
+                                                         long lowUserId, long highUserId)
+            throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            if (!resultSet.next()) {
+                throw new SQLException("Direct conversation insert did not return a row");
+            }
+            DirectConversation conversation = new DirectConversation();
+            conversation.setConversationId(resultSet.getLong("conversation_id"));
+            conversation.setDirectUserLow(lowUserId);
+            conversation.setDirectUserHigh(highUserId);
+            conversation.setLastMsgId(resultSet.getLong("last_msg_id"));
+            conversation.setEpoch(resultSet.getLong("epoch"));
+            conversation.setCreatedAt(JdbcUtil.toInstant(
+                    resultSet.getObject("created_at", OffsetDateTime.class)));
+            return conversation;
+        }
+    }
+
+    private static GroupConversation readInsertedGroup(PreparedStatement statement)
+            throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            if (!resultSet.next()) {
+                throw new SQLException("Group conversation insert did not return a row");
+            }
+            GroupConversation conversation = new GroupConversation();
+            conversation.setConversationId(resultSet.getLong("conversation_id"));
+            conversation.setEncryptedMeta(resultSet.getString("encrypted_meta"));
+            conversation.setLastMsgId(resultSet.getLong("last_msg_id"));
+            conversation.setEpoch(resultSet.getLong("epoch"));
+            conversation.setCreatedAt(JdbcUtil.toInstant(
+                    resultSet.getObject("created_at", OffsetDateTime.class)));
+            return conversation;
+        }
+    }
+
+    private static long readEpoch(PreparedStatement statement) throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            if (!resultSet.next()) {
+                throw new SQLException("Epoch bump did not return a row");
+            }
+            return resultSet.getLong("epoch");
+        }
+    }
+
+    private static boolean hasRow(PreparedStatement statement) throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            return resultSet.next();
+        }
+    }
+
+    private static Optional<Conversation> findOneConversation(PreparedStatement statement)
+            throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            return resultSet.next()
+                    ? Optional.of(mapConversation(resultSet))
+                    : Optional.empty();
+        }
+    }
+
+    private static List<Conversation> findAllConversations(PreparedStatement statement)
+            throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            List<Conversation> conversations = new ArrayList<>();
+            while (resultSet.next()) {
+                conversations.add(mapConversation(resultSet));
+            }
+            return conversations;
+        }
+    }
+
+    private static Optional<ConversationMember> findOneMember(PreparedStatement statement)
+            throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            return resultSet.next()
+                    ? Optional.of(mapMember(resultSet))
+                    : Optional.empty();
+        }
+    }
+
+    private static List<ConversationMember> findAllMembers(PreparedStatement statement)
+            throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            List<ConversationMember> members = new ArrayList<>();
+            while (resultSet.next()) {
+                members.add(mapMember(resultSet));
+            }
+            return members;
+        }
+    }
+
+    private static List<Long> findUserIds(PreparedStatement statement) throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            List<Long> userIds = new ArrayList<>();
+            while (resultSet.next()) {
+                userIds.add(resultSet.getLong("user_id"));
+            }
+            return userIds;
+        }
+    }
+
     private static Conversation mapConversation(ResultSet resultSet) throws SQLException {
         String type = resultSet.getString("type");
-        Conversation conversation;
-        if (DirectConversation.TYPE.equals(type)) {
-            DirectConversation direct = new DirectConversation();
-            direct.setDirectUserLow(resultSet.getLong("direct_user_low"));
-            direct.setDirectUserHigh(resultSet.getLong("direct_user_high"));
-            conversation = direct;
-        } else if (GroupConversation.TYPE.equals(type)) {
-            conversation = new GroupConversation();
-        } else {
-            throw new SQLException("Unknown conversation type: " + type);
-        }
-
+        Conversation conversation = newConversation(resultSet, type);
         conversation.setConversationId(resultSet.getLong("conversation_id"));
         conversation.setEncryptedMeta(resultSet.getString("encrypted_meta"));
         conversation.setLastMsgId(resultSet.getLong("last_msg_id"));
@@ -381,6 +382,20 @@ public final class ConversationDaoImpl implements ConversationDao {
         conversation.setCreatedAt(JdbcUtil.toInstant(
                 resultSet.getObject("created_at", OffsetDateTime.class)));
         return conversation;
+    }
+
+    private static Conversation newConversation(ResultSet resultSet, String type)
+            throws SQLException {
+        if (GroupConversation.TYPE.equals(type)) {
+            return new GroupConversation();
+        }
+        if (!DirectConversation.TYPE.equals(type)) {
+            throw new SQLException("Unknown conversation type: " + type);
+        }
+        DirectConversation direct = new DirectConversation();
+        direct.setDirectUserLow(resultSet.getLong("direct_user_low"));
+        direct.setDirectUserHigh(resultSet.getLong("direct_user_high"));
+        return direct;
     }
 
     private static ConversationMember mapMember(ResultSet resultSet) throws SQLException {

@@ -5,6 +5,7 @@ import com.kiwi.server.exception.ConflictException;
 import com.kiwi.server.model.AuthSession;
 import com.kiwi.server.util.JdbcUtil;
 
+import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -48,80 +49,50 @@ public final class AuthSessionDaoImpl implements AuthSessionDao {
 
     @Override
     public void insert(AuthSession session) {
-
-        Instant createdAt = session.getCreatedAt() == null
-                ? Instant.now()
-                : session.getCreatedAt();
-        session.setCreatedAt(createdAt);
-
-        database.withConnection(connection -> {
-            try (PreparedStatement statement = connection.prepareStatement(INSERT_SQL)) {
-                statement.setObject(1, session.getSessionId());
-                statement.setLong(2, session.getUserId());
-                JdbcUtil.setInstant(statement, 3, createdAt);
-                JdbcUtil.setInstant(statement, 4, session.getExpiresAt());
-                JdbcUtil.setInstant(statement, 5, session.getRevokedAt());
-                statement.executeUpdate();
-                return null;
-            } catch (SQLException e) {
-                if (JdbcUtil.UNIQUE_VIOLATION.equals(e.getSQLState())) {
-                    throw new ConflictException("Active session already exists");
-                }
-                throw e;
-            }
+        if (session.getCreatedAt() == null) {
+            session.setCreatedAt(Instant.now());
+        }
+        database.withConnection(conn -> {
+            insertRow(conn, session);
+            return null;
         });
     }
 
     @Override
     public Optional<AuthSession> findById(UUID sessionId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement = connection.prepareStatement(FIND_BY_ID_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_BY_ID_SQL)) {
                 statement.setObject(1, sessionId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    return resultSet.next()
-                            ? Optional.of(mapSession(resultSet))
-                            : Optional.empty();
-                }
+                return findOne(statement);
             }
         });
     }
 
     @Override
     public Optional<AuthSession> findActive(UUID sessionId, long userId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_ACTIVE_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_ACTIVE_SQL)) {
                 statement.setObject(1, sessionId);
                 statement.setLong(2, userId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    return resultSet.next()
-                            ? Optional.of(mapSession(resultSet))
-                            : Optional.empty();
-                }
+                return findOne(statement);
             }
         });
     }
 
     @Override
     public Optional<AuthSession> findActiveByUserId(long userId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_ACTIVE_BY_USER_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_ACTIVE_BY_USER_SQL)) {
                 statement.setLong(1, userId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    return resultSet.next()
-                            ? Optional.of(mapSession(resultSet))
-                            : Optional.empty();
-                }
+                return findOne(statement);
             }
         });
     }
 
     @Override
     public int revokeAllActive(long userId, Instant revokedAt) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(REVOKE_ALL_ACTIVE_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(REVOKE_ALL_ACTIVE_SQL)) {
                 JdbcUtil.setInstant(statement, 1, revokedAt);
                 statement.setLong(2, userId);
                 return statement.executeUpdate();
@@ -131,8 +102,8 @@ public final class AuthSessionDaoImpl implements AuthSessionDao {
 
     @Override
     public boolean revoke(UUID sessionId, long userId, Instant revokedAt) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement = connection.prepareStatement(REVOKE_ONE_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(REVOKE_ONE_SQL)) {
                 JdbcUtil.setInstant(statement, 1, revokedAt);
                 statement.setObject(2, sessionId);
                 statement.setLong(3, userId);
@@ -143,13 +114,37 @@ public final class AuthSessionDaoImpl implements AuthSessionDao {
 
     @Override
     public int deleteExpired(Instant cutoff) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(DELETE_EXPIRED_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(DELETE_EXPIRED_SQL)) {
                 JdbcUtil.setInstant(statement, 1, cutoff);
                 return statement.executeUpdate();
             }
         });
+    }
+
+    private static void insertRow(Connection conn, AuthSession session) throws SQLException {
+        try (PreparedStatement statement = conn.prepareStatement(INSERT_SQL)) {
+            statement.setObject(1, session.getSessionId());
+            statement.setLong(2, session.getUserId());
+            JdbcUtil.setInstant(statement, 3, session.getCreatedAt());
+            JdbcUtil.setInstant(statement, 4, session.getExpiresAt());
+            JdbcUtil.setInstant(statement, 5, session.getRevokedAt());
+            statement.executeUpdate();
+        } catch (SQLException e) {
+            if (!JdbcUtil.UNIQUE_VIOLATION.equals(e.getSQLState())) {
+                throw e;
+            }
+            throw new ConflictException("Active session already exists");
+        }
+    }
+
+    private static Optional<AuthSession> findOne(PreparedStatement statement)
+            throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            return resultSet.next()
+                    ? Optional.of(mapSession(resultSet))
+                    : Optional.empty();
+        }
     }
 
     private static AuthSession mapSession(ResultSet resultSet) throws SQLException {

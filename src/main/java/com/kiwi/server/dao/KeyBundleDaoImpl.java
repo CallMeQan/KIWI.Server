@@ -36,34 +36,42 @@ public final class KeyBundleDaoImpl implements KeyBundleDao {
 
     @Override
     public KeyBundle upsert(KeyBundle bundle) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement = connection.prepareStatement(UPSERT_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(UPSERT_SQL)) {
                 statement.setLong(1, bundle.getUserId());
                 statement.setString(2, bundle.getEncryptionPublicKey());
                 statement.setString(3, bundle.getIdentitySigningPublicKey());
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    if (!resultSet.next()) {
-                        throw new SQLException("Key bundle upsert did not return a row");
-                    }
-                    return mapBundle(resultSet);
-                }
+                return readUpserted(statement);
             }
         });
     }
 
     @Override
     public Optional<KeyBundle> findByUserId(long userId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_BY_USER_ID_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_BY_USER_ID_SQL)) {
                 statement.setLong(1, userId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    return resultSet.next()
-                            ? Optional.of(mapBundle(resultSet))
-                            : Optional.empty();
-                }
+                return findOne(statement);
             }
         });
+    }
+
+    private static KeyBundle readUpserted(PreparedStatement statement) throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            if (!resultSet.next()) {
+                throw new SQLException("Key bundle upsert did not return a row");
+            }
+            return mapBundle(resultSet);
+        }
+    }
+
+    private static Optional<KeyBundle> findOne(PreparedStatement statement)
+            throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            return resultSet.next()
+                    ? Optional.of(mapBundle(resultSet))
+                    : Optional.empty();
+        }
     }
 
     private static KeyBundle mapBundle(ResultSet resultSet) throws SQLException {

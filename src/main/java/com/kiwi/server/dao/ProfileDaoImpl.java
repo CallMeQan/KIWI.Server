@@ -6,6 +6,7 @@ import com.kiwi.server.util.JdbcUtil;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 
@@ -24,8 +25,8 @@ public final class ProfileDaoImpl implements ProfileDao {
 
     @Override
     public void insertEmpty(long userId) {
-        database.withConnection(connection -> {
-            try (PreparedStatement statement = connection.prepareStatement(INSERT_EMPTY_SQL)) {
+        database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(INSERT_EMPTY_SQL)) {
                 statement.setLong(1, userId);
                 statement.executeUpdate();
                 return null;
@@ -35,25 +36,32 @@ public final class ProfileDaoImpl implements ProfileDao {
 
     @Override
     public Optional<Profile> findByUserId(long userId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_BY_USER_ID_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_BY_USER_ID_SQL)) {
                 statement.setLong(1, userId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    if (!resultSet.next()) {
-                        return Optional.empty();
-                    }
-                    Profile profile = new Profile();
-                    profile.setUserId(resultSet.getLong("user_id"));
-                    profile.setDisplayName(resultSet.getString("display_name"));
-
-                    long avatarBlobId = resultSet.getLong("avatar_blob_id");
-                    profile.setAvatarBlobId(resultSet.wasNull() ? null : avatarBlobId);
-                    profile.setUpdatedAt(JdbcUtil.toInstant(
-                            resultSet.getObject("updated_at", OffsetDateTime.class)));
-                    return Optional.of(profile);
-                }
+                return findOne(statement);
             }
         });
+    }
+
+    private static Optional<Profile> findOne(PreparedStatement statement)
+            throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            return resultSet.next()
+                    ? Optional.of(mapProfile(resultSet))
+                    : Optional.empty();
+        }
+    }
+
+    private static Profile mapProfile(ResultSet resultSet) throws SQLException {
+        Profile profile = new Profile();
+        profile.setUserId(resultSet.getLong("user_id"));
+        profile.setDisplayName(resultSet.getString("display_name"));
+
+        long avatarBlobId = resultSet.getLong("avatar_blob_id");
+        profile.setAvatarBlobId(resultSet.wasNull() ? null : avatarBlobId);
+        profile.setUpdatedAt(JdbcUtil.toInstant(
+                resultSet.getObject("updated_at", OffsetDateTime.class)));
+        return profile;
     }
 }

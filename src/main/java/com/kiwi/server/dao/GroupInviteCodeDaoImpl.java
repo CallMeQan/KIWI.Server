@@ -39,73 +39,76 @@ public final class GroupInviteCodeDaoImpl implements GroupInviteCodeDao {
     @Override
     public GroupInviteCode insert(long conversationId, String codeHash, long createdBy,
                                   Instant expiresAt) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(INSERT_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(INSERT_SQL)) {
                 statement.setLong(1, conversationId);
                 statement.setString(2, codeHash);
                 statement.setLong(3, createdBy);
                 JdbcUtil.setInstant(statement, 4, expiresAt);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    if (!resultSet.next()) {
-                        throw new SQLException("Invite insert did not return a row");
-                    }
-                    GroupInviteCode invite = new GroupInviteCode();
-                    invite.setInviteId(resultSet.getLong("invite_id"));
-                    invite.setConversationId(conversationId);
-                    invite.setCodeHash(codeHash);
-                    invite.setCreatedBy(createdBy);
-                    invite.setCreatedAt(JdbcUtil.toInstant(
-                            resultSet.getObject("created_at", OffsetDateTime.class)));
-                    invite.setExpiresAt(JdbcUtil.toInstant(
-                            resultSet.getObject("expires_at", OffsetDateTime.class)));
-                    invite.setRevokedAt(JdbcUtil.toInstant(
-                            resultSet.getObject("revoked_at", OffsetDateTime.class)));
-                    return invite;
-                }
+                return readInserted(statement, conversationId, codeHash, createdBy);
             }
         });
     }
 
     @Override
     public Optional<GroupInviteCode> findByHash(String codeHash) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_BY_HASH_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_BY_HASH_SQL)) {
                 statement.setString(1, codeHash);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    return resultSet.next()
-                            ? Optional.of(mapInvite(resultSet))
-                            : Optional.empty();
-                }
+                return findOne(statement);
             }
         });
     }
 
     @Override
     public Optional<GroupInviteCode> findActiveByHash(String codeHash) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_ACTIVE_BY_HASH_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_ACTIVE_BY_HASH_SQL)) {
                 statement.setString(1, codeHash);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    return resultSet.next()
-                            ? Optional.of(mapInvite(resultSet))
-                            : Optional.empty();
-                }
+                return findOne(statement);
             }
         });
     }
 
     @Override
     public boolean revokeActiveByConversation(long conversationId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(REVOKE_ACTIVE_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(REVOKE_ACTIVE_SQL)) {
                 statement.setLong(1, conversationId);
                 return statement.executeUpdate() > 0;
             }
         });
+    }
+
+    private static GroupInviteCode readInserted(PreparedStatement statement,
+                                                long conversationId, String codeHash,
+                                                long createdBy) throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            if (!resultSet.next()) {
+                throw new SQLException("Invite insert did not return a row");
+            }
+            GroupInviteCode invite = new GroupInviteCode();
+            invite.setInviteId(resultSet.getLong("invite_id"));
+            invite.setConversationId(conversationId);
+            invite.setCodeHash(codeHash);
+            invite.setCreatedBy(createdBy);
+            invite.setCreatedAt(JdbcUtil.toInstant(
+                    resultSet.getObject("created_at", OffsetDateTime.class)));
+            invite.setExpiresAt(JdbcUtil.toInstant(
+                    resultSet.getObject("expires_at", OffsetDateTime.class)));
+            invite.setRevokedAt(JdbcUtil.toInstant(
+                    resultSet.getObject("revoked_at", OffsetDateTime.class)));
+            return invite;
+        }
+    }
+
+    private static Optional<GroupInviteCode> findOne(PreparedStatement statement)
+            throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            return resultSet.next()
+                    ? Optional.of(mapInvite(resultSet))
+                    : Optional.empty();
+        }
     }
 
     private static GroupInviteCode mapInvite(ResultSet resultSet) throws SQLException {

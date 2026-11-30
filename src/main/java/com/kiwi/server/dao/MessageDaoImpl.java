@@ -1,8 +1,8 @@
 package com.kiwi.server.dao;
 
-import com.kiwi.server.model.MessageType;
 import com.kiwi.server.config.Database;
 import com.kiwi.server.model.Message;
+import com.kiwi.server.model.MessageType;
 import com.kiwi.server.util.JdbcUtil;
 
 import java.sql.PreparedStatement;
@@ -58,52 +58,23 @@ public final class MessageDaoImpl implements MessageDao {
     @Override
     public Optional<Message> findByClientMsgId(long conversationId, long senderId,
                                                Long recipientId, String clientMsgId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_BY_CLIENT_ID_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_BY_CLIENT_ID_SQL)) {
                 statement.setLong(1, conversationId);
                 statement.setLong(2, senderId);
                 statement.setLong(3, recipientId == null ? 0L : recipientId);
                 statement.setString(4, clientMsgId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    return resultSet.next()
-                            ? Optional.of(mapMessage(resultSet))
-                            : Optional.empty();
-                }
+                return findOne(statement);
             }
         });
     }
 
     @Override
     public Optional<Message> insertIfAbsent(Message message) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(INSERT_IF_ABSENT_SQL)) {
-                statement.setLong(1, message.getConversationId());
-                statement.setLong(2, message.getSenderId());
-                if (message.getRecipientId() == null) {
-                    statement.setNull(3, Types.BIGINT);
-                } else {
-                    statement.setLong(3, message.getRecipientId());
-                }
-                if (message.getEpoch() == null) {
-                    statement.setNull(4, Types.BIGINT);
-                } else {
-                    statement.setLong(4, message.getEpoch());
-                }
-                statement.setString(5, message.getCiphertext());
-                statement.setString(6, message.getIv());
-                statement.setString(7, message.getMessageType().name());
-                statement.setString(8, message.getClientMsgId());
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    if (!resultSet.next()) {
-                        return Optional.empty();
-                    }
-                    message.setMessageId(resultSet.getLong("message_id"));
-                    message.setCreatedAt(JdbcUtil.toInstant(
-                            resultSet.getObject("created_at", OffsetDateTime.class)));
-                    return Optional.of(message);
-                }
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(INSERT_IF_ABSENT_SQL)) {
+                bindInsert(statement, message);
+                return readInserted(statement, message);
             }
         });
     }
@@ -111,42 +82,81 @@ public final class MessageDaoImpl implements MessageDao {
     @Override
     public List<Message> findAfter(long conversationId, long viewerUserId,
                                    long afterMessageId, int limit) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_AFTER_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_AFTER_SQL)) {
                 statement.setLong(1, conversationId);
                 statement.setLong(2, afterMessageId);
                 statement.setLong(3, viewerUserId);
                 statement.setInt(4, limit);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    List<Message> messages = new ArrayList<>();
-                    while (resultSet.next()) {
-                        messages.add(mapMessage(resultSet));
-                    }
-                    return messages;
-                }
+                return findAll(statement);
             }
         });
     }
 
     @Override
     public List<Message> findSyncAfter(long userId, long afterMessageId, int limit) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_SYNC_AFTER_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_SYNC_AFTER_SQL)) {
                 statement.setLong(1, userId);
                 statement.setLong(2, afterMessageId);
                 statement.setLong(3, userId);
                 statement.setInt(4, limit);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    List<Message> messages = new ArrayList<>();
-                    while (resultSet.next()) {
-                        messages.add(mapMessage(resultSet));
-                    }
-                    return messages;
-                }
+                return findAll(statement);
             }
         });
+    }
+
+    private static void bindInsert(PreparedStatement statement, Message message)
+            throws SQLException {
+        statement.setLong(1, message.getConversationId());
+        statement.setLong(2, message.getSenderId());
+        setNullableLong(statement, 3, message.getRecipientId());
+        setNullableLong(statement, 4, message.getEpoch());
+        statement.setString(5, message.getCiphertext());
+        statement.setString(6, message.getIv());
+        statement.setString(7, message.getMessageType().name());
+        statement.setString(8, message.getClientMsgId());
+    }
+
+    private static void setNullableLong(PreparedStatement statement, int index, Long value)
+            throws SQLException {
+        if (value == null) {
+            statement.setNull(index, Types.BIGINT);
+            return;
+        }
+        statement.setLong(index, value);
+    }
+
+    private static Optional<Message> readInserted(PreparedStatement statement,
+                                                  Message message) throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            if (!resultSet.next()) {
+                return Optional.empty();
+            }
+            message.setMessageId(resultSet.getLong("message_id"));
+            message.setCreatedAt(JdbcUtil.toInstant(
+                    resultSet.getObject("created_at", OffsetDateTime.class)));
+            return Optional.of(message);
+        }
+    }
+
+    private static Optional<Message> findOne(PreparedStatement statement)
+            throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            return resultSet.next()
+                    ? Optional.of(mapMessage(resultSet))
+                    : Optional.empty();
+        }
+    }
+
+    private static List<Message> findAll(PreparedStatement statement) throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            List<Message> messages = new ArrayList<>();
+            while (resultSet.next()) {
+                messages.add(mapMessage(resultSet));
+            }
+            return messages;
+        }
     }
 
     private static Message mapMessage(ResultSet resultSet) throws SQLException {

@@ -33,43 +33,29 @@ public final class FileAttachmentDaoImpl implements FileAttachmentDao {
 
     @Override
     public FileAttachment insert(FileAttachment attachment) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement = connection.prepareStatement(INSERT_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(INSERT_SQL)) {
                 statement.setString(1, attachment.getStoragePath());
                 statement.setLong(2, attachment.getCiphertextSize());
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    if (!resultSet.next()) {
-                        throw new SQLException("File attachment insert did not return a row");
-                    }
-                    attachment.setFileId(resultSet.getLong("file_id"));
-                    attachment.setCreatedAt(JdbcUtil.toInstant(
-                            resultSet.getObject("created_at", OffsetDateTime.class)));
-                    return attachment;
-                }
+                return readInserted(statement, attachment);
             }
         });
     }
 
     @Override
     public Optional<FileAttachment> findById(long fileId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(FIND_BY_ID_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(FIND_BY_ID_SQL)) {
                 statement.setLong(1, fileId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    return resultSet.next()
-                            ? Optional.of(mapAttachment(resultSet))
-                            : Optional.empty();
-                }
+                return findOne(statement);
             }
         });
     }
 
     @Override
     public boolean markDownloaded(long fileId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(MARK_DOWNLOADED_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(MARK_DOWNLOADED_SQL)) {
                 statement.setLong(1, fileId);
                 return statement.executeUpdate() == 1;
             }
@@ -78,13 +64,35 @@ public final class FileAttachmentDaoImpl implements FileAttachmentDao {
 
     @Override
     public boolean deleteById(long fileId) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(DELETE_BY_ID_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(DELETE_BY_ID_SQL)) {
                 statement.setLong(1, fileId);
                 return statement.executeUpdate() == 1;
             }
         });
+    }
+
+    private static FileAttachment readInserted(PreparedStatement statement,
+                                               FileAttachment attachment)
+            throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            if (!resultSet.next()) {
+                throw new SQLException("File attachment insert did not return a row");
+            }
+            attachment.setFileId(resultSet.getLong("file_id"));
+            attachment.setCreatedAt(JdbcUtil.toInstant(
+                    resultSet.getObject("created_at", OffsetDateTime.class)));
+            return attachment;
+        }
+    }
+
+    private static Optional<FileAttachment> findOne(PreparedStatement statement)
+            throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            return resultSet.next()
+                    ? Optional.of(mapAttachment(resultSet))
+                    : Optional.empty();
+        }
     }
 
     private static FileAttachment mapAttachment(ResultSet resultSet) throws SQLException {

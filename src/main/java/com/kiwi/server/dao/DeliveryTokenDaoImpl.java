@@ -5,6 +5,7 @@ import com.kiwi.server.util.JdbcUtil;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 
 public final class DeliveryTokenDaoImpl implements DeliveryTokenDao {
@@ -27,37 +28,40 @@ public final class DeliveryTokenDaoImpl implements DeliveryTokenDao {
 
     @Override
     public void insert(String tokenHash, Instant issuedAt, Instant expiresAt) {
-        database.withConnection(connection -> {
-            try (PreparedStatement statement = connection.prepareStatement(INSERT_SQL)) {
+        database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(INSERT_SQL)) {
                 statement.setString(1, tokenHash);
                 JdbcUtil.setInstant(statement, 2, issuedAt);
                 JdbcUtil.setInstant(statement, 3, expiresAt);
                 statement.executeUpdate();
+                return null;
             }
-            return null;
         });
     }
 
     @Override
     public boolean consume(String tokenHash) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement = connection.prepareStatement(CONSUME_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(CONSUME_SQL)) {
                 statement.setString(1, tokenHash);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    return resultSet.next();
-                }
+                return hasRow(statement);
             }
         });
     }
 
     @Override
     public int deleteExpired(Instant cutoff) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement =
-                         connection.prepareStatement(DELETE_EXPIRED_SQL)) {
+        return database.withConnection(conn -> {
+            try (PreparedStatement statement = conn.prepareStatement(DELETE_EXPIRED_SQL)) {
                 JdbcUtil.setInstant(statement, 1, cutoff);
                 return statement.executeUpdate();
             }
         });
+    }
+
+    private static boolean hasRow(PreparedStatement statement) throws SQLException {
+        try (ResultSet resultSet = statement.executeQuery()) {
+            return resultSet.next();
+        }
     }
 }
