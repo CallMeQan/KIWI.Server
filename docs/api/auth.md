@@ -1,33 +1,48 @@
-# Authentication API
+# Auth
 
-Routes: `/api/auth/*`.
+Accounts and login sessions. See [conventions](README.md) for the response
+envelope and status codes.
 
-## Register
+## How sessions work
 
-`POST /api/auth/register`
+- Register and login each create a new session and return a JWT.
+- A user has **one active session**. A new login or register revokes the older
+  one. The older token stops working at once, and its WebSocket is closed.
+- The token lives for `KIWI_TOKEN_TTL_MIN` minutes (default 1440). There is no
+  refresh. Log in again after `expiresAt`.
+- The token is valid only while its session is active in the database, so
+  logout takes effect right away.
 
-Public. Creates the user, an empty profile, the two-key bundle, and an active
-session in one transaction, then returns a JWT.
+## `POST /api/auth/register`
+
+Create an account with its two public keys. No login needed.
 
 Request:
 
 ```json
 {
   "username": "alice",
-  "password": "correct-horse-battery",
-  "encryptionPublicKey": "<opaque public key>",
-  "identitySigningPublicKey": "<opaque public key>"
+  "password": "correct horse battery",
+  "encryptionPublicKey": "<public key text>",
+  "identitySigningPublicKey": "<public key text>"
 }
 ```
 
-Response `201`:
+| Field | Rules |
+|---|---|
+| `username` | Spaces at both ends are removed. 3 to 100 characters. No control characters. Case-sensitive (`Alice` and `alice` are different). |
+| `password` | 8 to 72 bytes in UTF-8. |
+| `encryptionPublicKey` | Not blank, at most 16,384 characters. |
+| `identitySigningPublicKey` | Not blank, at most 16,384 characters. |
+
+Answer `201`:
 
 ```json
 {
   "success": true,
   "message": null,
   "data": {
-    "userId": 1,
+    "userId": 7,
     "username": "alice",
     "token": "<jwt>",
     "tokenType": "Bearer",
@@ -36,86 +51,77 @@ Response `201`:
 }
 ```
 
-Rules:
+Errors: `400` (a rule above failed), `409` "Username already exists".
 
-- Username is trimmed, then must be 3-100 Unicode code points and contain no
-  ISO control characters.
-- Password must be 8-72 UTF-8 bytes. BCrypt cost is 12.
-- Both public keys must be non-blank and at most 16,384 characters.
-- Duplicate username returns `409`.
-- Key values are stored verbatim and are never verified.
+Everything (user, empty profile, key bundle, session) is saved in one
+transaction.
 
-Registration creates the account and its first session. A later login revokes
-that session and closes its WebSocket.
+## `POST /api/auth/login`
 
-## Login
-
-`POST /api/auth/login`
-
-Public. One active session per user: a successful login revokes the previous
-session and closes its WebSocket.
+No login needed.
 
 Request:
 
 ```json
-{"username": "alice", "password": "correct-horse-battery"}
+{"username": "alice", "password": "correct horse battery"}
 ```
 
-Response `200`: same `AuthResponse` shape as registration.
+Answer `200`: same shape as register.
 
-Failure:
+Errors: `401` "Invalid username or password". This one message is used for an
+unknown user, a wrong password, a deleted user, and a password over 72 bytes.
 
-- Unknown user, deleted user, wrong password, or oversized password returns the
-  same `401 {"success":false,"message":"Invalid username or password"}`.
-- Login deliberately does not validate username format, to avoid leaking account
-  existence.
+Side effect: any older active session of this user is revoked and its
+WebSocket is closed.
 
-## Logout
+## `POST /api/auth/logout`
 
-`POST /api/auth/logout`
+Bearer token needed. Revokes the session of the token you send and closes its
+WebSocket. Body is not needed.
 
-Requires a bearer token. Revokes the session identified by the JWT `sid` claim
-and closes its WebSocket.
-
-Response `200`:
+Answer `200`:
 
 ```json
 {"success": true, "message": null, "data": null}
 ```
 
-Missing session information returns `401`.
+## `GET /api/auth/me`
 
-## Current account
+Bearer token needed. Returns the current account.
 
-`GET /api/auth/me`
-
-Requires a bearer token.
-
-Response `200`:
+Answer `200`:
 
 ```json
 {
   "success": true,
   "message": null,
   "data": {
-    "userId": 1,
+    "userId": 7,
     "username": "alice",
     "displayName": null,
-    "createdAt": "2026-11-02T03:52:13Z"
+    "createdAt": "2026-11-02T03:52:13.116Z"
   }
 }
 ```
 
-`displayName` may be null. There is no profile update endpoint and no password
-reset; losing the password loses the account.
+`displayName` is `null` because no API sets it yet.
 
-## Token details
+## Token contents
 
-- HS256 JWT with issuer `kiwi-server`.
-- Claims: subject = user ID, `username`, `sid` = session UUID, issued-at,
-  expiration.
-- Default lifetime is `KIWI_TOKEN_TTL_MIN=1440` minutes.
-- Every protected request verifies the signature, issuer, expiry, session row,
-  and a non-deleted user.
-- Logout, login, and session expiry can revoke access before the JWT expires.
-- WebSocket authentication uses the same token as the `token` query parameter.
+The token is a standard JWT (HS256).
+
+| Claim | Value |
+|---|---|
+| `iss` | `kiwi-server` |
+| `sub` | the user id, as text |
+| `username` | the username |
+| `sid` | the session id (UUID) |
+| `iat`, `exp` | issue and expiry time |
+
+Clients should treat the token as an opaque string. Use `expiresAt` from the
+answer to know when to log in again.
+
+## Wrong method
+
+A wrong method on a known path gives `405` with the `Allow` header. An unknown
+path under `/api/auth/` gives `404`.

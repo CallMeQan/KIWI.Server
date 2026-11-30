@@ -1,192 +1,187 @@
 # Database
 
-KIWI uses PostgreSQL with plain JDBC. There is no ORM. SQL lives in DAO
-implementations and the canonical database structure lives in
-`src/main/resources/schema.sql`.
+KIWI uses PostgreSQL. The schema is one file:
+[`src/main/resources/schema.sql`](../src/main/resources/schema.sql).
 
-## Schema
+- Every statement uses `IF NOT EXISTS`, so you can run it again and again.
+- It runs inside one transaction. Either everything is applied or nothing is.
+- It only **creates** missing objects. It does not change a column that already
+  exists with a different type. There are no numbered migrations.
+- Apply it with `.\gradlew.bat migrate`, or let the Docker entrypoint do it.
+  The server does not apply it by itself.
 
-`SchemaInitializer` applies `schema.sql` idempotently. The file creates missing
-tables, constraints, and indexes; it does not alter existing tables.
+All times are `TIMESTAMPTZ` (UTC in the API). All ids are `BIGINT` created by
+`GENERATED ALWAYS AS IDENTITY`, except `auth_sessions.session_id` (a UUID).
 
-### `users`
+## Tables at a glance
 
-Account identity and password hash.
+```text
+users ─┬─ profiles               (1:1)
+       ├─ auth_sessions          (login sessions)
+       ├─ key_bundles            (1:1, two public keys)
+       └─ conversation_members ─── conversations ─┬─ messages
+                                                  └─ group_invite_codes
 
-- `id` identity primary key.
-- `username` unique, 3-100 characters.
-- `password_hash` BCrypt output. Never serialized or logged.
-- `created_at`, `deleted_at` (soft delete).
+delivery_tokens      (upload tokens, no link to users)
+file_attachments     (file blobs, no link to users or messages)
+```
 
-### `profiles`
+## `users`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint, primary key | |
+| `username` | varchar(100) | Unique. 3 to 100 characters. Case-sensitive. |
+| `password_hash` | varchar(256) | BCrypt hash. Never sent in any response. |
+| `created_at` | timestamptz | |
+| `deleted_at` | timestamptz, null | Soft delete. Deleted users cannot log in or be found. No API sets it yet. |
+
+## `profiles`
 
 One row per user, created empty at registration.
 
-- `user_id` primary key and cascading FK to `users`.
-- `display_name` optional, opaque to the server.
-- `avatar_blob_id` optional file ID; deliberately not a real FK.
-- `updated_at`.
+| Column | Type | Notes |
+|---|---|---|
+| `user_id` | bigint, primary key | Foreign key to `users`, cascade delete. |
+| `display_name` | varchar(100), null | Returned by `GET /api/auth/me`. No API sets it yet, so it is `null`. |
+| `avatar_blob_id` | bigint, null | Reserved. Not used yet. |
+| `updated_at` | timestamptz | |
 
-### `key_bundles`
+## `auth_sessions`
 
-Exactly two opaque public keys per user.
+One row per login. The JWT holds the `session_id` (claim `sid`).
 
-- `user_id` primary key and cascading FK.
-- `encryption_public_key` (client RSA-OAEP key material).
-- `identity_signing_public_key` (client RSA-PSS key material).
-- `updated_at`.
+| Column | Type | Notes |
+|---|---|---|
+| `session_id` | uuid, primary key | |
+| `user_id` | bigint | Foreign key to `users`, cascade delete. |
+| `created_at` | timestamptz | |
+| `expires_at` | timestamptz | Must be after `created_at`. |
+| `revoked_at` | timestamptz, null | Set by logout or by a newer login. |
 
-The server never parses, verifies, normalizes, or logs key values.
+Indexes: a **unique partial index** allows only one row per user where
+`revoked_at IS NULL` (one active session per user). Another partial index on
+`expires_at` helps clean-up.
 
-### `conversations`
+A session is active when `revoked_at IS NULL` and `expires_at > now()`.
 
-Routing metadata for direct and group chats.
+## `key_bundles`
 
-- `conversation_id` identity primary key.
-- `type` `DIRECT` or `GROUP`.
-- `encrypted_meta` opaque group metadata; null for direct conversations.
-- `direct_user_low`, `direct_user_high` the ordered participant pair.
-- `last_msg_id` highest committed message ID.
-- `epoch` non-negative group membership epoch, default `0`.
-- `created_at`.
+| Column | Type | Notes |
+|---|---|---|
+| `user_id` | bigint, primary key | Foreign key to `users`, cascade delete. |
+| `encryption_public_key` | text | Stored as sent. |
+| `identity_signing_public_key` | text | Stored as sent. |
+| `updated_at` | timestamptz | |
 
-A partial unique index on `(direct_user_low, direct_user_high)` for `DIRECT`
-makes direct creation race-safe and idempotent.
+## `conversations`
 
-### `conversation_members`
+| Column | Type | Notes |
+|---|---|---|
+| `conversation_id` | bigint, primary key | |
+| `type` | varchar(10) | `DIRECT` or `GROUP`. |
+| `encrypted_meta` | text, null | Encrypted group info. `null` for direct chats. |
+| `direct_user_low` | bigint, null | Smaller user id of a direct chat. |
+| `direct_user_high` | bigint, null | Larger user id of a direct chat. |
+| `last_msg_id` | bigint, default 0 | Id of the newest message. Used for ordering and for the history floor. |
+| `epoch` | bigint, default 0 | Group member-list version. Never below 0. |
+| `created_at` | timestamptz | |
 
-Membership and per-member history boundary.
+Checks and indexes:
 
-- Primary key `(conversation_id, user_id)`.
-- `role` `OWNER` or `MEMBER`.
-- `joined_at`.
-- `history_floor_msg_id` lowest message the member may read.
-- `last_read_at` reserved; not written by the server.
+- A `DIRECT` row must have both user ids and `low < high`. A `GROUP` row must
+  have neither.
+- A unique partial index on `(direct_user_low, direct_user_high)` for `DIRECT`
+  rows gives exactly one direct conversation per pair of users.
 
-The retired `last_delivered_msg_id` column no longer exists; clients own the
-sync cursor.
+## `conversation_members`
 
-### `group_invite_codes`
+Primary key: `(conversation_id, user_id)`. Both are foreign keys with cascade
+delete. Index `idx_cm_user` on `(user_id, conversation_id)` finds a user's
+conversations.
 
-Hashed owner-issued group invite codes.
+| Column | Type | Notes |
+|---|---|---|
+| `role` | varchar(10) | `OWNER` or `MEMBER`. Direct chats have only `MEMBER`. |
+| `joined_at` | timestamptz | |
+| `history_floor_msg_id` | bigint, default 0 | The member can only see messages with an id above this value. Set to `last_msg_id` when a member joins a group. |
+| `last_read_at` | timestamptz, null | Reserved. Not used yet. |
 
-- `invite_id` identity primary key.
-- `conversation_id` cascading FK to the group.
-- `code_hash` unique lowercase SHA-256 hex; the raw code is never stored.
-- `created_by` owner who minted it.
-- `created_at`, `expires_at`, `revoked_at`.
-- Expiry must be after creation; revocation cannot predate creation.
+When a member leaves or is kicked, the row is deleted.
 
-A partial unique index on `(conversation_id) WHERE revoked_at IS NULL` enforces
-one active row per group. A row is usable only while `revoked_at IS NULL` and
-`expires_at > now()`. Mint revokes the previous row before inserting.
+## `messages`
 
-### `messages`
+| Column | Type | Notes |
+|---|---|---|
+| `message_id` | bigint, primary key | Also the "sequence" and the sync cursor. |
+| `conversation_id` | bigint | Foreign key, cascade delete. |
+| `sender_id` | bigint | Foreign key to `users`. Set by the server from the login. |
+| `recipient_id` | bigint, null | Only for `SENDER_KEY`. |
+| `epoch` | bigint, null | Group messages only. |
+| `ciphertext` | text | Stored as sent. |
+| `iv` | varchar(64) | Stored as sent. |
+| `msg_type` | varchar(20) | `TEXT`, `FILE_KEY`, or `SENDER_KEY`. |
+| `client_msg_id` | varchar(64) | Chosen by the client, 1 to 64 characters. |
+| `created_at` | timestamptz | |
 
-Opaque message rows.
+Checks and indexes:
 
-- `message_id` identity primary key; also exposed as `sequence`.
-- `conversation_id` cascading FK.
-- `sender_id` server-derived FK to the authenticated sender.
-- `recipient_id` nullable; non-null only for `SENDER_KEY`.
-- `epoch` nullable; required for group messages, null for direct.
-- `ciphertext` opaque text.
-- `iv` opaque text, at most 64 characters.
-- `msg_type` `TEXT`, `FILE_KEY`, or `SENDER_KEY`.
-- `client_msg_id` 1-64 characters.
-- `created_at`.
-
-Constraints:
-
-- `SENDER_KEY` must have a recipient; other types must not.
-- Epoch is null or non-negative.
-- Unique dedup key:
+- `recipient_id` must be set for `SENDER_KEY` and must be `NULL` for other types.
+- `idx_messages_conv_id` on `(conversation_id, message_id)` serves history.
+- `idx_messages_sync` on `(message_id)` for rows with no recipient serves sync.
+- `ux_messages_dedup` is unique on
   `(conversation_id, sender_id, COALESCE(recipient_id, 0), client_msg_id)`.
-- Indexes for conversation history and global sync.
+  A repeated send hits this index and returns the first message instead.
 
-### `delivery_tokens`
+## `group_invite_codes`
 
-Single-use file-upload tokens.
+| Column | Type | Notes |
+|---|---|---|
+| `invite_id` | bigint, primary key | |
+| `conversation_id` | bigint | Foreign key, cascade delete. |
+| `code_hash` | text | SHA-256 of the code, as 64 lowercase hex characters. The raw code is never stored. Unique. |
+| `created_by` | bigint | The owner who made it. |
+| `created_at`, `expires_at` | timestamptz | `expires_at` is after `created_at`. |
+| `revoked_at` | timestamptz, null | Set when replaced, revoked, or when a member is kicked. |
 
-- `token_hash` primary key, lowercase SHA-256 hex of the raw token.
-- `issued_at`, `expires_at`, `used_at`.
-- Expiry must be after issue time.
-- Consume is atomic; only the first use succeeds.
-- No user ID, so tokens are unlinkable to an uploader.
+A unique partial index allows only one row per conversation where
+`revoked_at IS NULL` (one active code per group).
 
-### `file_attachments`
+## `delivery_tokens`
 
-Metadata for encrypted blobs stored under `KIWI_UPLOAD_DIR/files`.
+Single-use upload tokens. They are not linked to any user.
 
-- `file_id` identity primary key.
-- `storage_path` relative path.
-- `ciphertext_size` positive, at most 25 MiB.
-- `created_at`, `last_downloaded_at`.
+| Column | Type | Notes |
+|---|---|---|
+| `token_hash` | text, primary key | SHA-256 of the token, 64 lowercase hex characters. |
+| `issued_at`, `expires_at` | timestamptz | Life is 10 minutes. |
+| `used_at` | timestamptz, null | Set when the token is used. |
 
-There is no uploader attribution and no FK from messages to files. The
-file-to-conversation link stays inside encrypted message content.
+## `file_attachments`
 
-### `auth_sessions`
+| Column | Type | Notes |
+|---|---|---|
+| `file_id` | bigint, primary key | |
+| `storage_path` | varchar(512) | Path relative to the upload folder, like `files/<uuid>.bin`. |
+| `ciphertext_size` | bigint | Above 0 and at most 26,214,400. |
+| `created_at` | timestamptz | |
+| `last_downloaded_at` | timestamptz, null | Set on the first download. |
 
-Server-side session records backing JWT revocation.
+No user and no message is stored with a file. The partial index
+`idx_files_orphan_candidate` lists files that were never downloaded, to help
+find unused files.
 
-- `session_id` UUID primary key.
-- `user_id` cascading FK.
-- `created_at`, `expires_at`, `revoked_at`.
-- Partial unique index enforces one active session per user.
+## Deleting data
 
-The raw JWT is never stored. The JWT `sid` claim points at this row.
+| Event | What is removed |
+|---|---|
+| Group deleted (or last owner leaves) | The conversation. Its members, messages, and invite codes go with it (cascade). Files on disk stay. |
+| Member leaves or is kicked | Only their `conversation_members` row. Messages stay. |
+| User row deleted (not done by any API) | Sessions, profile, key bundle, memberships, and their messages (cascade). |
 
-## Applying the schema
+## Clean-up that is not automatic
 
-```powershell
-.\gradlew.bat migrate
-```
-
-Direct invocation:
-
-```text
-java -cp <classpath> com.kiwi.server.config.SchemaInitializer
-```
-
-The initializer runs the whole file in one transaction. `CREATE TABLE IF NOT
-EXISTS` and `CREATE INDEX IF NOT EXISTS` make repeat runs safe.
-
-## Transactions and concurrency
-
-- `Database.inTransaction` gives services an explicit transaction boundary.
-- Sending locks the conversation row before checking membership and epoch.
-- Direct creation locks both users, then relies on the unique pair index.
-- Adding a member checks the insert result before bumping the epoch, so a
-  concurrent double-add bumps once and the loser receives `409`.
-- Mint, revoke, join, and kick lock the conversation row before touching invite
-  or membership state. Join re-checks the code after the lock so a concurrent
-  revoke cannot be missed.
-- Delivery-token consumption uses a single conditional update, not
-  select-then-update.
-
-## Cleanup
-
-No cleanup scheduler ships. Operators may run maintenance manually:
-
-```sql
--- Expired delivery tokens, after a grace period.
-DELETE FROM delivery_tokens
- WHERE expires_at < now() - interval '7 days';
-
--- Expired sessions, after a grace period.
-DELETE FROM auth_sessions
- WHERE expires_at < now() - interval '7 days';
-```
-
-Orphaned file review is a manual heuristic:
-
-```sql
-SELECT file_id, storage_path
-  FROM file_attachments
- WHERE last_downloaded_at IS NULL
-   AND created_at < now() - interval '14 days';
-```
-
-Review before deleting blobs: a valid file whose message has not been opened yet
-matches this query.
+The code has methods to delete expired sessions and expired upload tokens
+(`deleteExpired`), but nothing calls them. Old rows in `auth_sessions` and
+`delivery_tokens`, and unused files in the upload folder, stay until you remove
+them. Run your own scheduled job if the tables grow.

@@ -1,141 +1,132 @@
 # Security
 
-## Model
+This page explains what the server protects, how, and what it leaves to you.
 
-KIWI is a blind relay. Clients perform all content cryptography. The server
-authenticates users, enforces membership and ownership, persists opaque bytes,
-and routes messages. Private keys and plaintext never reach the server.
+## The blind relay rule
 
-## Security invariants
+The server is a "blind relay". It never needs to read your content, so it does
+not try.
 
-1. No content cryptography on the server.
-2. `ciphertext`, `iv`, `encryptedMeta`, public keys, and file bytes round-trip
-   verbatim.
-3. Sender identity is derived from the authenticated session, never from the
-   request body.
-4. Every send, fetch, sync, and socket message checks membership.
-5. `SENDER_KEY` is stored with `recipient_id` and delivered only to that user.
-6. Owner-only group operations are enforced server-side.
-7. Logs never contain passwords, raw JWTs, ciphertext, IVs, keys, raw delivery
-   tokens, or raw invite codes.
-8. Invite codes are bearer secrets stored only as SHA-256 hashes.
-9. `SecurityInvariantTest` scans `service`, `http`, `dao`, `delivery`, `view`,
-   and `ws` for forbidden content-crypto imports.
-
-## Allowed cryptography
-
-| Use | Implementation |
+| Data | What the server does |
 |---|---|
-| Password hashing | BCrypt, cost 12, 72-byte cap |
-| Access token | HS256 JWT via jjwt |
-| Delivery token hashing | SHA-256, lowercase hex |
-| Invite code hashing | SHA-256, lowercase hex |
-| Random invite code | `SecureRandom`, 12 Crockford Base32 characters |
-| Random upload token | `SecureRandom`, 32 bytes, base64url |
+| `ciphertext`, `iv` | Stores and returns the text exactly as received. |
+| `encryptedMeta` (group info) | Same. |
+| Public keys | Stores and returns them. Does not check that they are real keys. |
+| File bytes | Writes and reads bytes. Does not look inside. |
+| Sender key packages | Treated as a normal message. Not opened, not checked. |
+| Private keys, plain text | Never received. |
 
-The JWT implementation lives in `auth`; token hashing lives in `delivery`.
-Those packages are outside the content-crypto scan by design.
+Because the server does not verify keys, a client must verify other users' keys
+itself (for example by comparing fingerprints). A wrong or swapped key from the
+server is not detected by the server.
 
-## Authentication
+`SecurityInvariantTest` enforces this rule. It fails the build if code in
+`service`, `http`, `dao`, or `ws` uses `Cipher`, `Signature`, `KeyFactory`, or
+Base64 decoding. `MessageDigest` (SHA-256) is allowed only in `TokenHasher` and
+`InviteCodeGenerator`, because they hash tokens and codes.
 
-- HS256 JWT with issuer `kiwi-server`.
-- Claims: user ID subject, `username`, server session UUID `sid`, issued-at,
-  expiration.
-- Minimum secret length: 32 UTF-8 bytes.
-- The JWT is verified for signature, issuer, and expiry.
-- The session row must exist, be unexpired, and be unrevoked.
-- The user must exist and not be soft-deleted.
-- One active session per user. Login revokes older sessions.
-- Logout revokes the current session.
-- Session revocation and token expiry close the user's WebSocket.
+## Passwords
 
-## Authorization
+- Stored as BCrypt hashes, cost 12.
+- Length: 8 to 72 bytes in UTF-8. BCrypt only reads the first 72 bytes, so
+  longer passwords are rejected instead of being silently cut.
+- Login gives the same answer ("Invalid username or password") for an unknown
+  user, a wrong password, or a too-long password. For an unknown user the
+  server still does one BCrypt check on a dummy hash, so response time does not
+  reveal whether the user exists.
 
-| Operation | Rule |
+## Login tokens and sessions
+
+- A login token is a JWT signed with HS256 and `KIWI_JWT_SECRET`. The issuer
+  must be `kiwi-server`. Claims: subject (user id), `username`, `sid` (session
+  id), issued-at, and expiry.
+- A valid signature is **not enough**. Every request also checks the database:
+  the session must be active and the user must not be deleted. This lets the
+  server end a session at once.
+- **One active session per user.** Logging in revokes the old session and
+  closes its WebSocket. The database enforces this with a unique index.
+- Logout revokes the session and closes its WebSocket.
+- The token lifetime is `KIWI_TOKEN_TTL_MIN` (default 24 hours). There is no
+  refresh endpoint. After expiry, log in again.
+- The secret must be at least 32 bytes. The server will not start with a shorter one.
+
+## Who can do what
+
+| Action | Allowed for |
 |---|---|
-| Read conversation | Member |
-| Send message | Member |
-| Read history | Member |
-| Sync | Membership-filtered |
-| Update metadata | Group owner |
-| Add member | Group owner |
-| Mint/revoke invite | Group owner |
-| Join by invite | Authenticated user with an active code |
-| Kick member | Group owner; target cannot be an owner |
-| Delete group | Group owner |
-| Leave | Member; owner only when last member |
-| Search user by exact username | Authenticated user |
-| Fetch key bundle | Authenticated user |
-| Upload/download file | Authenticated user; upload uses a delivery token |
-| Health | Public |
+| Health, register, login | Anyone |
+| Upload a file (`POST /api/files`) | Anyone with a valid single-use upload token |
+| Get an upload token, download a file | Any signed-in user |
+| Read a user's key bundle, search users | Any signed-in user |
+| Read or send messages in a conversation | Members of that conversation |
+| Read one's own conversations | Members |
+| Change group info, add members, make or revoke invites, kick, delete group | The group owner only |
+| Leave a group | Any member. The owner can leave only when alone, and that deletes the group. |
 
-Direct conversations have no owner and reject group-only operations.
+Checks happen in the services, on the server, for HTTP and WebSocket alike.
 
-## Sender-key protection
+Other protections:
 
-`SENDER_KEY` messages:
+- The sender of a message is always the signed-in user. A client cannot send a
+  `senderId`.
+- A `SENDER_KEY` message is returned and pushed only to its `recipientId`. Not
+  even other group members, and not the sender, can read it back.
+- A new group member cannot read messages sent before they joined (history
+  floor). A removed member cannot read the conversation at all.
+- A non-member gets `403`. A conversation that does not exist gets `404`.
 
-- Require a group conversation.
-- Require a recipient who is a current member.
-- Cannot target the sender.
-- Are stored with `recipient_id`.
-- Are pushed only to that recipient.
-- Are returned by history and sync only to that recipient.
-- Use the recipient in the dedup key.
+## File safety
 
-This prevents a group member from receiving another member's sender-key package.
+- Files are encrypted by the client. The server cannot read them.
+- Upload tokens are 32 random bytes, valid for 10 minutes, and used once. Only
+  the SHA-256 hash is stored. The server checks the declared size (25 MiB max)
+  before it spends the token, and it also limits the bytes it really receives.
+- Downloads are sent as `application/octet-stream` with
+  `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, and
+  `Cache-Control: no-store`.
+- Stored paths are checked: no absolute paths, no `..`, no symbolic links, and
+  they must stay inside the upload folder.
+- Any signed-in user who knows a `fileId` can download that file. Only the
+  encrypted bytes are exposed, and the key is shared inside encrypted messages.
+  File ids are small numbers, so do not treat an id as a secret.
 
-## File security
+## Invite codes
 
-- Upload tokens are 32 random bytes, single-use, and expire after 10 minutes.
-- Only SHA-256 hashes of tokens are stored.
-- Tokens are not linked to a user.
-- File metadata has no uploader field.
-- Blob paths are resolved under the upload root and checked against traversal.
-- Downloads require a bearer token and set `no-store` and `nosniff`.
-
-A download is not checked against conversation membership or uploader identity.
-File IDs are sequential. Clients must keep file IDs and keys inside encrypted
-messages.
+- 12 characters from a 32-character alphabet (no `I`, `L`, `O`, `U`), made with
+  `SecureRandom`.
+- Only the SHA-256 hash is stored. The full code is returned once, when it is
+  made (`Cache-Control: no-store`).
+- A group has at most one active code. Making a new one revokes the old one.
+  Kicking a member also revokes it.
+- A code works many times until it expires or is revoked.
 
 ## Logging
 
-- Passwords, password hashes, raw JWTs, ciphertext, IVs, public keys, raw
-  delivery tokens, and raw invite codes are never logged.
-- User IDs, conversation IDs, message IDs, sizes, statuses, and error classes are
-  logged for operations.
-- Unexpected failures log a stack trace on the server; clients receive a generic
-  `500` message.
-- Authentication failures log a rejection without the credential value.
+Logs contain ids, counts, and event names. They never contain passwords, JWTs,
+upload tokens, ciphertext, IVs, keys, file contents, or invite codes. A search
+logs only the matching user id, at `DEBUG` level. Unexpected errors are logged
+with a stack trace; the client only sees "Internal server error".
 
-## Database security
+## What the server does not protect (known gaps)
 
-- All queries use `PreparedStatement`.
-- Transactions are explicit and roll back on failure.
-- The database password is required at startup.
-- Session and delivery-token state is server-side and revocable.
-- Soft-deleted users are rejected by authentication.
+| Gap | What to do |
+|---|---|
+| **No HTTPS.** Jetty serves plain HTTP and `ws://`. | Put a TLS reverse proxy in front. Without it, tokens and metadata are visible on the network. |
+| **WebSocket token is in the URL** (`/ws?token=...`). Proxies may log URLs. | Do not log query strings in your proxy. |
+| **No rate limiting.** Login, registration, and search can be repeated without limit. | Limit requests in your proxy. |
+| **No CORS headers.** `OPTIONS` skips login but gets no CORS answer. | Add CORS at the proxy if a browser client needs it. |
+| **Metadata is visible to the server:** who talks to whom, when, group membership, message sizes, and message types. | This is not hidden by E2EE. |
+| **No key checking.** The server cannot tell a real key from any other text. | Clients must verify keys. |
+| **Usernames can be guessed.** User search tells whether a name exists. | Accept this, or add limits at the proxy. |
+| **Data on disk is not encrypted by the server.** Messages are ciphertext, but metadata is plain in PostgreSQL. | Use disk or database encryption if needed. |
+| **No automatic clean-up** of old sessions, tokens, or unused files. | Run your own job. See [Database](database.md). |
+| **Single process.** | Do not run several copies for realtime use. |
 
-## Known gaps and non-goals
+## Checklist before you go live
 
-- No rate limiting or abuse throttling. Invite-code join attempts are not
-  throttled; a valid code is unlimited-use by design.
-- No CORS configuration.
-- No TLS termination; deploy behind a reverse proxy for `https` and `wss`.
-- No automatic cleanup scheduler for expired sessions, tokens, or orphan files.
-- No multi-device support; one active session per user.
-- No content key verification, delivery receipts, read receipts, presence, or
-  push notifications.
-- WebSocket fan-out is single-instance only.
-
-- File downloads are not tied to conversation membership.
-
-## Operational recommendations
-
-- Generate a long random `KIWI_JWT_SECRET` and keep it out of source control.
-- Use TLS in front of the server.
-- Restrict database and upload-volume access.
-- Rotate the JWT secret to invalidate all sessions; expect all clients to log in
-  again.
-- Back up PostgreSQL and the upload volume together for consistent file
-  metadata.
+1. Set a long, random `KIWI_JWT_SECRET` and a strong database password.
+2. Run behind HTTPS (TLS) and set limits on requests.
+3. Do not publish the database port.
+4. Keep `.env` out of Git and out of images (`.dockerignore` already skips it).
+5. Back up PostgreSQL and the upload folder together.
+6. Consider setting the `com.kiwi` log level to `INFO` in `logback.xml`.

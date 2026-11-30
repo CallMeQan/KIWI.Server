@@ -1,177 +1,138 @@
 # Architecture
 
-## Context
+KIWI Server is one Java process. It serves the HTTP API and the WebSocket on
+the same port, and it talks to one PostgreSQL database and one folder on disk.
 
-KIWI is a university E2EE messenger project. Clients encrypt message content,
-files, group metadata, and sender-key packages. The server is a blind relay: it
-authenticates the sender, checks membership and group epoch, persists opaque
-bytes, and routes them to the right users.
-
-## Goals
-
-- Correct routing for direct and group conversations.
-- Server-derived sender identity; content stays sealed.
-- Recipient-only delivery for `SENDER_KEY` packages.
-- Owner-controlled group membership (direct add or invite code) with an epoch
-  that drives client re-keying.
-- A durable per-conversation history and a global sync stream with a
-  client-owned cursor.
-- Plain JDBC and explicit SQL, with no ORM.
-- Simple enough to explain and test for a course project.
-
-## Non-goals
-
-Client cryptography, key verification UI, multi-device support, push
-notifications, presence, typing, read or delivery receipts, rate limiting,
-CORS, cleanup scheduling, and CI pipelines are out of scope.
-
-## Stack
-
-| Layer | Choice |
-|---|---|
-| Language | Java 25 |
-| HTTP/WebSocket | Jetty 12 ee10, Jakarta Servlet 6, native WebSocket |
-| Build | Gradle 8.10 (Groovy), `application` and `war` plugins |
-| Database | PostgreSQL 16+, plain JDBC `PreparedStatement` |
-| JSON | Gson |
-| Auth | BCrypt (cost 12), HS256 JWT, server-side session table |
-| Logging | SLF4J + Logback |
-
-## Runtime topology
-
-```mermaid
-flowchart LR
-    C[Client] -->|HTTP /api/*| F[AuthFilter]
-    C -->|WebSocket /ws?token=| W[WsServlet]
-    F --> S[Servlets]
-    W --> R[WsSessionRegistry]
-    S --> SV[Services]
-    R --> SV
-    SV --> D[DAOs]
-    D --> P[(PostgreSQL)]
-    SV --> FS[(uploadDir/files)]
-    SV --> R
+```text
+Client ──HTTP /api/*──►  Jetty ─► AuthFilter ─► Servlet ─► Service ─► DAO ─► PostgreSQL
+Client ◄──WebSocket /ws─►  Jetty ─► ChatWebSocket ─► Service            └─► uploads/ folder
+                                         ▲
+Service ──events (after commit)──► WsSessionRegistry ──push──► connected clients
 ```
-
-The process is one embedded Jetty server. `Main` is the composition root: it
-creates the database, DAOs, services, servlets, WebSocket container, and the
-in-memory session registry. There is no external servlet container and no
-dependency injection framework.
 
 ## Layers
 
-| Package | Responsibility |
+The code follows the rules in [`CODING_STYLE.md`](../CODING_STYLE.md).
+Calls go down only: controller → service → DAO → model.
+
+| Layer | Package | Job |
+|---|---|---|
+| Controllers | `http`, `ws` | Read the request, check its shape, call a service, write the answer. No business rules and no SQL. |
+| Services | `service` (and `service.auth`, `service.delivery`, `service.invite`) | Business rules and transactions. They know nothing about HTTP or WebSocket frames. |
+| DAOs | `dao` | SQL only. Each DAO is an interface plus an `...Impl` class. |
+| Models | `model` | Plain objects that match the tables. |
+| DTOs | `dto.request`, `dto.response`, `dto.mapper` | The JSON shapes of the API. Mappers turn models into responses, so password hashes and other internal fields never leave the server. |
+| Config | `config` | `AppConfig` (settings), `Database` (connections and transactions), `SchemaInitializer`. |
+| Errors | `exception` | `ApiException` subclasses carry an HTTP status. `DataAccessException` wraps SQL errors. |
+| Helpers | `util` | `JsonUtil`, `HttpUtil`, `JdbcUtil`, `FileUtil`. |
+
+## Start-up (`Main`)
+
+1. `AppConfig.fromEnv()` reads and checks all settings. On error: log and exit 1.
+2. `Main` creates `<KIWI_UPLOAD_DIR>/files` if it is missing.
+3. It builds the DAOs, then the services, then the servlets. All wiring is plain
+   constructor code in `Main`. There is no dependency-injection framework.
+4. It registers the filter and servlets (table below) and the WebSocket.
+5. `server.start()` begins to listen. On stop, the server closes all WebSockets
+   first, then waits up to 5 seconds for requests to finish.
+
+`Main` does **not** create database tables. Use `SchemaInitializer`
+(`gradlew migrate`, or the Docker entrypoint). See [Setup](setup.md).
+
+## Routes
+
+| URL pattern | Class | Notes |
+|---|---|---|
+| `/api/*` (filter) | `AuthFilter` | Checks the bearer token on every route except the public ones. |
+| `/api/auth/*` | `AuthServlet` | register, login, logout, me |
+| `/api/users/*` | `UserServlet` | search |
+| `/api/keys/*` | `KeyBundleServlet` | key bundles |
+| `/api/conversations/*` | `ConversationServlet` | conversations, members, invites |
+| `/api/messages/*` | `MessageServlet` | send and read history |
+| `/api/sync` | `SyncServlet` | global sync |
+| `/api/files/*` | `FileServlet` | upload token, upload, download |
+| `/api/health` | `HealthServlet` | liveness |
+| `/ws` | `WsServlet` | WebSocket upgrade (plain HTTP gets `426`) |
+| `/*` | `NotFoundServlet` | JSON `404` for anything else |
+
+All servlets extend `BaseServlet`. It catches every exception and passes it to
+`GlobalExceptionHandler`, which writes the standard error JSON. Known errors
+(`ApiException`) keep their status. Anything else becomes `500` with the text
+"Internal server error" and the real error goes to the log only.
+
+## Authentication flow
+
+1. `AuthFilter` reads `Authorization: Bearer <jwt>`.
+2. `AuthService.authenticate` checks the JWT (signature, issuer, expiry) and then
+   checks the database: the session in the token must be active (not revoked,
+   not expired) and the user must not be deleted.
+3. The filter puts `authUserId`, `authUsername`, and `authSessionId` on the
+   request. Servlets read the user id with `requireUserId`. A client can never
+   choose its own user id.
+
+## Database access
+
+- `Database` opens a new JDBC connection with `DriverManager` for each call.
+  There is **no connection pool**.
+- `database.inTransaction(work)` opens one connection, turns off auto-commit,
+  and binds the connection to the current thread. Every DAO call inside the
+  block then uses the same connection. It commits when the block ends, and rolls
+  back on any error. Nested calls join the open transaction.
+- Services lock rows with `SELECT ... FOR UPDATE` to avoid race conditions:
+  - the conversation row, for any change to members, epoch, invites, or a send;
+  - both user rows (lower id first), when a direct conversation is created.
+- Unique indexes are a second safety net. Examples: one direct conversation per
+  user pair, one active invite per group, one active session per user, and no
+  duplicate message for the same `clientMsgId`.
+
+## Realtime events
+
+Services never touch WebSocket code. They call three small interfaces:
+
+| Interface | Used for |
 |---|---|
-| `config` | Environment parsing, JDBC connections/transactions, schema initializer |
-| `http` | Servlets, the JWT request filter, the uniform error writer |
-| `ws` | WebSocket upgrade, session registry, realtime envelopes |
-| `service` | Business rules, transactions, validation, events; sub-packages `auth`, `invite`, `delivery` |
-| `dao` | SQL and row mapping behind interfaces |
-| `model` | Domain objects |
-| `dto` | `request`, `response` shapes and `mapper` (model to response) |
-| `util` | JSON, HTTP, JDBC and file helpers |
-| `exception` | Status-bearing API exceptions |
+| `MessageEventPublisher` | a new message was saved |
+| `ConversationEventPublisher` | a conversation was created, changed, removed, or deleted |
+| `AuthSessionListener` | a login session was revoked |
 
-DAOs and services are always interface + `Impl`. `Main` is the only composition
-root. This is deliberate OOP evidence for the course and keeps wiring visible.
+`WsSessionRegistry` implements all three. It keeps the open sockets by user id
+and by session id. Rules:
 
-## Request flow
+- **Save first, push second.** Events are sent only after the transaction
+  commits. A failed push is logged and never undoes the save.
+- A scheduled task closes each socket when its login token expires.
+- When a session is revoked (logout or a newer login), its sockets are closed.
+- Each socket has a send lock so frames are never mixed.
 
-1. Jetty routes the request to a servlet.
-2. `AuthFilter` allows public routes or validates `Authorization: Bearer <jwt>`.
-3. The filter stores `userId`, `username`, and `sessionId` as request attributes.
-4. The servlet validates method and JSON, then calls a service.
-5. The service runs validation and one or more database transactions.
-6. The servlet maps the result to a DTO and writes the standard envelope.
-7. Any expected exception is converted by `GlobalExceptionHandler` to the same
-   envelope with the exception's status code.
+See [WebSocket](websocket.md) for the message formats.
 
-Public routes are `GET /api/health`, `POST /api/auth/register`,
-`POST /api/auth/login`, and exactly `POST /api/files` (which authenticates with a
-delivery token instead of a JWT). `OPTIONS` bypasses authentication, but the
-server does not add CORS headers.
+## File storage
 
-## Message send flow
+- The encrypted bytes go to `<KIWI_UPLOAD_DIR>/files/<random-uuid>.bin`.
+- The table `file_attachments` keeps the relative path and the size.
+- An upload is written to a temporary file first and then moved into place.
+  If the database insert fails, the file is deleted again.
+- A download checks that the path stays inside the upload folder, has no
+  symbolic links, and that the size on disk matches the database.
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant H as MessageServlet / ChatWebSocket
-    participant S as MessageServiceImpl
-    participant DB as PostgreSQL
-    participant R as WsSessionRegistry
-    C->>H: conversationId, ciphertext, iv, type, clientMsgId, epoch?, recipientId?
-    H->>S: send(senderId, command)
-    S->>DB: lock conversation, check membership, epoch, recipient
-    S->>DB: insert message if absent; advance last_msg_id
-    DB-->>S: new or duplicate message
-    S-->>H: SendResult(message, duplicate)
-    H-->>C: ACK / 201 (no body push on duplicate)
-    S->>R: messageCreated(...)
-    R-->>C: MESSAGE to allowed recipients
-```
+## Concurrency and limits
 
-Key properties:
+- Jetty handles each request on its own thread.
+- WebSocket and HTTP share the same services and the same database.
+- State that lives only in memory is the WebSocket registry. Because of that,
+  **only one server process can run at a time** if you want realtime pushes to
+  reach everyone. History and sync through HTTP always work, because they read
+  from the database.
 
-- The sender is the authenticated user, never a request field.
-- The conversation row is locked for the whole send transaction. `last_msg_id`
-  advances in the same transaction as the message insert.
-- Duplicate `clientMsgId` for the same `(conversation, sender, recipient)` returns
-  the original message with `duplicate: true` and does not repush.
-- Persistence commits before any best-effort WebSocket push.
-- A failed push is logged and does not roll back the stored message.
+## Tests
 
-## Conversation and epoch model
+Tests live in `src/test/java/com/kiwi/server`.
 
-- Direct conversations are unique pairs `(lowUserId, highUserId)`.
-- Groups start with the creator as `OWNER`, epoch `0`, and one member.
-- Adding a member, kicking a member, or a non-final leave bumps `epoch` by one
-  in the same transaction as the membership change.
-- Group messages carry client-supplied `epoch`; the server accepts
-  `0 <= epoch <= conversations.epoch` and rejects future epochs with `409`.
-- Direct messages ignore and store a null epoch.
-- A new member's `history_floor_msg_id` is set to the conversation's current
-  `last_msg_id`, so pre-join history is not readable.
-- The owner can leave only when they are the last member; that final leave hard
-  deletes the group. A non-final owner leave is forbidden.
-
-## Sync model
-
-`GET /api/sync` reads one ordered stream across every conversation the caller
-belongs to, ordered by global `message_id`. It applies the per-conversation
-history floor and returns `SENDER_KEY` rows only when `recipient_id` is the
-caller. `since` is an exclusive client-owned cursor; the server never advances
-it. `nextCursor` equals the last returned `messageId`, and `hasMore` reports
-whether another page exists.
-
-The per-conversation read `GET /api/messages/{conversationId}` uses the same
-recipient filter and history floor but does not affect sync state.
-
-## Realtime model
-
-`WsSessionRegistry` keeps live sockets indexed by user and by session. It
-implements three publisher interfaces:
-
-- `MessageEventPublisher` for message pushes.
-- `ConversationEventPublisher` for membership and deletion events.
-- `AuthSessionListener` for closing sockets when a session is revoked.
-
-The registry is in-memory. Running multiple server instances would split the
-socket population, so realtime fan-out is correct only for a single instance.
-HTTP history and sync remain the recovery path after reconnect.
-
-## Key design decisions
-
-| Decision | Why |
-|---|---|
-| Blind relay | Server cannot leak content it never sees. |
-| Server-derived sender | Prevents impersonation in the stored metadata. |
-| Recipient-tagged `SENDER_KEY` | Sender keys must reach one member, not the whole group. |
-| Group epoch | Gives clients a clear membership-change signal for re-keying. |
-| Client-owned sync cursor | Server never hides messages the client has not durably stored. |
-| Per-conversation history floor | New members cannot fetch ciphertext they cannot decrypt. |
-| One active session per user | Simple MVP device model; re-login closes the old socket. |
-| Unlinked delivery tokens | File uploads do not reveal the uploader. |
-| No ORM | Course requirement; SQL stays visible and reviewable. |
-| In-memory WebSocket registry | Simple and fast for a single instance; documented scaling limit. |
-| Single schema file | Course project; schema.sql is the only source of database structure. |
+- Unit tests: validators, hashers, JWT, mappers, enums, file helpers, the
+  WebSocket registry.
+- Integration tests: start a real server and PostgreSQL, then call the HTTP API
+  and the WebSocket. They are skipped without `KIWI_TEST_DB_*`.
+- `SecurityInvariantTest` reads the source files and fails if the services,
+  controllers, or DAOs use content-crypto classes (`Cipher`, `Signature`,
+  `KeyFactory`, Base64 decoding). `MessageDigest` is allowed only in
+  `TokenHasher` and `InviteCodeGenerator`.

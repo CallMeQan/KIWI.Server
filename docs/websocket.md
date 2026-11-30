@@ -1,39 +1,62 @@
-# WebSocket Protocol
+# WebSocket
 
-Endpoint:
+The WebSocket gives clients realtime updates, and it is a second way to send
+messages. Everything it shows is saved in the database first. HTTP history and
+sync ([Messages](api/messages.md), [Sync](api/sync.md)) are always the way to
+catch up after a lost connection.
+
+## Connect
 
 ```text
 ws://<host>:<port>/ws?token=<jwt>
 ```
 
-Use `wss://` behind a TLS-terminating reverse proxy. The JWT is the same token
-returned by register or login.
+- `token` is the same JWT you get from login or register.
+- The token is checked when the connection opens. If it is missing, invalid,
+  expired, or revoked, the server accepts the connection and then closes it
+  at once with close code **1008** and reason `Authentication required`.
+- A normal HTTP request (no upgrade) to `/ws` gets status `426`.
+- A user may open several sockets at the same time (for example, one per tab).
+  Each is tracked on its own.
+- JSON text frames only. One frame may be at most 1 MiB.
+- The server closes a socket that is idle for **60 seconds**. The server does
+  not send pings. Send a `PING` envelope every 20 to 30 seconds to keep the
+  connection alive.
 
-## Connection lifecycle
+## When the server closes the socket
 
-- A plain HTTP request to `/ws` returns `426 Upgrade Required`.
-- The upgrade authenticates the `token` query parameter.
-- An invalid or revoked token completes the upgrade and then closes with
-  `1008` and reason `Authentication required`.
-- The socket closes with `1008` when its session is revoked, when the token
-  expires, or when the server stops.
-- Idle timeout is 60 seconds.
-- Maximum text message size is 1 MiB.
-- Authentication is rechecked on every client `MESSAGE`. A failure closes the
-  socket.
+All of these use close code **1008**:
 
-## Envelopes
-
-The server omits null fields. `type` identifies the envelope.
-
-### Client to server
-
-| `type` | Purpose |
+| Reason text | Cause |
 |---|---|
-| `PING` | Liveness; server replies `PONG` |
-| `MESSAGE` | Send a message through the same service as `POST /api/messages` |
+| `Authentication required` | Bad token at connect time |
+| `Session ended` | You logged out, logged in somewhere else, the token expired, or a later `MESSAGE` found the session no longer valid |
+| `Server stopping` | The server is shutting down |
 
-`MESSAGE` fields:
+After a close, log in again if needed, reconnect, and then catch up with
+`GET /api/sync` and `GET /api/conversations`.
+
+## Envelope format
+
+Every frame is one JSON object called an envelope. The field `type` says what
+it is. Fields that are empty (`null`) are left out of server frames.
+
+Times are ISO-8601 UTC, like `2026-11-02T03:52:13.116Z`.
+
+## Client to server
+
+### `PING`
+
+```json
+{"type":"PING"}
+```
+
+Answer: `{"type":"PONG"}`.
+
+### `MESSAGE`
+
+Send a message. The fields are the same as `POST /api/messages`
+([details and rules](api/messages.md)).
 
 ```json
 {
@@ -42,161 +65,168 @@ The server omits null fields. `type` identifies the envelope.
   "ciphertext": "<opaque>",
   "iv": "<opaque>",
   "messageType": "TEXT",
-  "clientMsgId": "<client id>",
+  "clientMsgId": "c-0001",
   "epoch": 3,
   "recipientId": null
 }
 ```
 
-`epoch` and `recipientId` follow the same rules as the HTTP send endpoint.
+- `conversationId`, `ciphertext`, `iv`, `messageType`, `clientMsgId` are required.
+- `epoch` is required for group conversations.
+- `recipientId` is required for `SENDER_KEY` and not allowed for other types.
+- The sender is always the user of the socket.
+- Each `MESSAGE` re-checks that the session is still active. If it is not, the
+  server closes the socket.
 
-### Server to client
+Answer: an `ACK` on success, or an `ERROR` on failure.
 
-| `type` | Purpose |
-|---|---|
-| `PONG` | Reply to `PING` |
-| `ACK` | Message accepted; sent to the submitting socket |
-| `ERROR` | Envelope or send failure |
-| `MESSAGE` | Persisted message push |
-| `CONVERSATION_CHANGED` | Membership or metadata change |
-| `CONVERSATION_REMOVED` | Caller was removed or left |
-| `CONVERSATION_DELETED` | Group hard-deleted |
+## Server to client
 
-#### `ACK`
+### `PONG`
+
+```json
+{"type":"PONG"}
+```
+
+### `ACK`
+
+The message was saved.
 
 ```json
 {
   "type": "ACK",
   "conversationId": 12,
-  "messageId": 88,
-  "sequence": 88,
-  "clientMsgId": "<client id>",
-  "createdAt": "2026-11-02T03:52:13Z",
+  "messageId": 345,
+  "sequence": 345,
+  "clientMsgId": "c-0001",
+  "createdAt": "2026-11-02T03:52:13.116Z",
   "duplicate": false
 }
 ```
 
-A duplicate send returns the original `messageId` with `duplicate: true` and is
-not pushed again.
+`duplicate: true` means the server already had a message with this
+`clientMsgId`. It returns the first one and sends nothing new to other users.
 
-#### `MESSAGE`
+### `ERROR`
+
+```json
+{"type":"ERROR","error":"Conversation not found","clientMsgId":"c-0001"}
+```
+
+`clientMsgId` is the one you sent, so you can match the error to the message.
+It is left out when it is not known. Possible `error` texts:
+
+| Text | Meaning |
+|---|---|
+| `Malformed envelope` | The frame was not valid JSON |
+| `Missing envelope type` | No `type` field |
+| `Unsupported envelope type` | `type` is not `PING` or `MESSAGE` |
+| `conversationId is required` | `MESSAGE` without a conversation |
+| Any validation or access message | Same text as the HTTP API gives, for example `Not a conversation member`, `Message epoch is ahead of the conversation`, `Invalid messageType` |
+| `Internal server error` | Unexpected failure. Details are in the server log. |
+
+The socket stays open after an `ERROR`.
+
+### `MESSAGE` (push)
+
+A new message in a conversation you are in.
 
 ```json
 {
   "type": "MESSAGE",
   "conversationId": 12,
-  "messageId": 88,
-  "sequence": 88,
-  "senderId": 1,
-  "recipientId": 4,
+  "messageId": 345,
+  "sequence": 345,
+  "senderId": 7,
+  "recipientId": null,
   "epoch": 3,
-  "clientMsgId": "<client id>",
+  "clientMsgId": "c-0001",
   "ciphertext": "<opaque>",
   "iv": "<opaque>",
-  "messageType": "SENDER_KEY",
-  "createdAt": "2026-11-02T03:52:13Z"
+  "messageType": "TEXT",
+  "createdAt": "2026-11-02T03:52:13.116Z"
 }
 ```
 
-- `recipientId` is absent for `TEXT` and `FILE_KEY`.
-- `epoch` is absent for direct messages.
-- `senderId` is server-derived.
-- `sequence` equals `messageId`.
+Who gets it:
 
-Routing:
+- A normal message goes to every member whose history floor is below the
+  message id (so a member who joined later does not get older messages), on
+  every socket they have open.
+- A `SENDER_KEY` message goes only to its `recipientId`.
+- If you sent the message over a socket, **that socket** does not get its own
+  `MESSAGE`. It gets the `ACK`. Your other sockets get the `MESSAGE`.
+- If you sent the message over HTTP, all your sockets get the `MESSAGE`,
+  including the one you may be using to listen.
 
-- `TEXT` and `FILE_KEY` go to conversation members whose history floor is below
-  the message ID.
-- `SENDER_KEY` goes only to `recipientId`.
-- The submitting connection is skipped. Other sessions of the same user may
-  still receive the push.
-- Push is best-effort and happens after the database commit. Use HTTP history or
-  sync after reconnect.
+Note: the push uses the field name `messageType`. The HTTP history uses `type`
+for the same value.
 
-#### `ERROR`
+### `CONVERSATION_CHANGED`
 
-```json
-{"type": "ERROR", "error": "conversationId is required", "clientMsgId": "<client id>"}
-```
-
-Possible errors:
-
-- `Malformed envelope`
-- `Missing envelope type`
-- `Unsupported envelope type`
-- `conversationId is required`
-- Any expected send error message (`409` epoch, `403` membership, `400`
-  validation)
-- `Internal server error`
-
-#### `CONVERSATION_CHANGED`
+The conversation was created or its members or info changed. Sent to every
+current member (see the table for exceptions).
 
 ```json
 {
   "type": "CONVERSATION_CHANGED",
   "conversationId": 12,
-  "memberIds": [1, 4, 9],
+  "memberIds": [7, 9, 15],
   "reason": "MEMBER_ADDED",
   "epoch": 4,
-  "affectedUserId": 9
+  "affectedUserId": 15
 }
 ```
 
-Reasons:
+| `reason` | When | `affectedUserId` | Sent to |
+|---|---|---|---|
+| `CREATED` | A direct conversation was requested, or a group was created | none | all members |
+| `META` | The owner changed the group info | none | all members |
+| `MEMBER_ADDED` | The owner added a member | the new member | all members, including the new one |
+| `MEMBER_JOINED` | Someone joined with an invite code | the new member | all members, including the new one |
+| `MEMBER_LEFT` | A member left | the member who left | the remaining members |
+| `MEMBER_KICKED` | The owner removed a member | the removed member | the remaining members |
 
-- `CREATED` for a new direct or group conversation.
-- `META` after metadata replacement; `affectedUserId` absent.
-- `MEMBER_ADDED`; `affectedUserId` is the added user.
-- `MEMBER_JOINED`; `affectedUserId` is the user who redeemed an invite code.
-- `MEMBER_LEFT`; `affectedUserId` is the leaving user.
-- `MEMBER_KICKED`; `affectedUserId` is the removed user.
+`memberIds` is the list of members after the change. `epoch` is the new epoch.
+`CREATED` for a direct conversation is sent every time `POST
+/api/conversations/direct` is called, even when the conversation already existed.
 
-`memberIds` is the roster after the change.
+When the epoch goes up (`MEMBER_ADDED`, `MEMBER_JOINED`, `MEMBER_LEFT`,
+`MEMBER_KICKED`), clients should refresh the group's keys.
 
-#### `CONVERSATION_REMOVED`
+### `CONVERSATION_REMOVED`
 
-```json
-{
-  "type": "CONVERSATION_REMOVED",
-  "conversationId": 12,
-  "userId": 9,
-  "reason": "KICKED",
-  "epoch": 4
-}
-```
-
-Reasons: `LEFT` or `KICKED`. Sent only to the affected user.
-
-#### `CONVERSATION_DELETED`
+Sent only to the user who lost access.
 
 ```json
-{"type": "CONVERSATION_DELETED", "conversationId": 12}
+{"type":"CONVERSATION_REMOVED","conversationId":12,"userId":15,"reason":"KICKED","epoch":5}
 ```
 
-Sent to members when a group is deleted. For a final owner leave it is sent to
-the leaving owner.
+`reason` is `LEFT` or `KICKED`.
 
-## Example exchange
+### `CONVERSATION_DELETED`
 
-```text
-client: {"type":"PING"}
-server: {"type":"PONG"}
+The group is gone. Sent to every former member (when the last owner leaves a
+group alone, only to that user).
 
-client: {"type":"MESSAGE","conversationId":12,"ciphertext":"...","iv":"...","messageType":"TEXT","clientMsgId":"m1","epoch":3}
-server: {"type":"ACK","conversationId":12,"messageId":88,"sequence":88,"clientMsgId":"m1","createdAt":"...","duplicate":false}
-server: {"type":"MESSAGE","conversationId":12,"messageId":88,"sequence":88,"senderId":1,"epoch":3,"clientMsgId":"m1","ciphertext":"...","iv":"...","messageType":"TEXT","createdAt":"..."}
+```json
+{"type":"CONVERSATION_DELETED","conversationId":12}
 ```
 
-## Limits and failure behavior
+## Typical flow
 
-- One socket tracks one session. Re-login revokes the old session and closes its
-  sockets.
-- No message content is logged.
-- No delivery receipt exists. The client acknowledges nothing to the server.
-- Realtime state is in memory and is not shared across server instances.
+1. Log in over HTTP. Keep the `token`.
+2. Call `GET /api/sync` (and `GET /api/conversations`) to load what you missed.
+3. Open `ws://host:port/ws?token=...`.
+4. Send `PING` on a timer. Send `MESSAGE` frames, wait for `ACK`.
+5. On `MESSAGE` push, show or decrypt it. Save `messageId` as your latest
+   cursor.
+6. On close, reconnect with a valid token and go back to step 2. Messages are
+   never lost: they are in the database, and sync starts from your saved cursor.
 
-## Related
+## Limits
 
-- [Messages API](api/messages.md) for send rules.
-- [Conversations API](api/conversations.md) for event causes.
-- [Security](security.md) for authentication details.
+- Pushes are best effort. If the socket write fails, the server logs it and
+  drops the socket. The message is still saved, and sync will return it.
+- Realtime delivery works only for sockets connected to this same server
+  process.

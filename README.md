@@ -1,204 +1,116 @@
 # KIWI Server
 
-Server half of a simple end-to-end encrypted (E2EE) messenger. The server
-authenticates users, relays opaque ciphertext, stores messages for offline
-sync, and never receives plaintext or private keys.
+The server half of an end-to-end encrypted (E2EE) messenger. It checks who
+users are, keeps track of conversations and members, stores messages, and sends
+them to clients in real time.
 
-This is the KIWI server. Detailed
-documentation lives in [`docs/README.md`](docs/README.md).
+**The server never reads message content.** It stores and relays ciphertext. It
+never receives plain text, private keys, or file contents.
+
+Full documentation is in [`docs/README.md`](docs/README.md).
+
+## Features
+
+- Accounts: register (with two public keys), login, logout, current account.
+  One active session per user.
+- Public key bundles and exact-username user search.
+- Direct (1:1) conversations and groups with one owner. The owner can add
+  members, make invite codes, kick, change group info, and delete the group.
+- Group `epoch` that goes up when members change. New members cannot read older
+  messages.
+- Messages of type `TEXT`, `FILE_KEY`, and `SENDER_KEY`, with safe repeat
+  (`clientMsgId`).
+- Conversation history, and one sync stream with a cursor owned by the client.
+- Encrypted file storage (up to 25 MiB) with single-use upload tokens.
+- Realtime push over WebSocket, sent after the data is saved.
 
 ## Stack
 
-- Java 25, Gradle (Groovy), Jetty 12 ee10, native WebSocket
-- PostgreSQL, plain JDBC (`PreparedStatement`, no ORM)
-- Gson, jjwt HS256, BCrypt, SLF4J/Logback
-- JUnit 5; database-backed tests run when `KIWI_TEST_DB_*` is set
-
-## What the server does
-
-- Register with username, password, public encryption key, and public
-  identity signing key; returns an access JWT.
-- Login, logout, current account.
-- Store and return the two public keys of a user's bundle.
-- Create/get direct conversations idempotently and race-safely.
-- Create groups, add members (owner only), kick, leave, delete.
-- Track a group `epoch`; bump it on member add, kick, and leave.
-- Relay `TEXT`, `FILE_KEY`, and `SENDER_KEY` messages.
-- Route `SENDER_KEY` packages only to their `recipient_id`.
-- Store sender id from the authenticated session, never from the request.
-- Provide one global sync stream with a client-managed cursor.
-- Store encrypted file blobs with single-use delivery tokens.
-- Push realtime events over WebSocket; persist before pushing.
-
-The server does **not** decrypt, parse, or verify message content, Sender Keys,
-or inner package signatures. It never sees private keys.
+Java 25, Gradle, Jetty 12 (servlets and WebSocket), PostgreSQL with plain JDBC,
+Gson, JWT (HS256), BCrypt, SLF4J/Logback, JUnit 5.
 
 ## Requirements
 
 - JDK 25
-- PostgreSQL 16+
-- Gradle wrapper included
+- PostgreSQL 16 or newer
+- Docker (optional)
 
-## Configuration
-
-Copy `.env.example` to `.env`. Required:
-
-```dotenv
-KIWI_DB_PASSWORD=change-me
-KIWI_JWT_SECRET=change-me-to-at-least-32-bytes-0000
-```
-
-Optional:
-
-```dotenv
-KIWI_PORT=8080
-KIWI_DB_URL=jdbc:postgresql://localhost:5432/mydb
-KIWI_DB_USER=postgres
-KIWI_TOKEN_TTL_MIN=1440
-KIWI_UPLOAD_DIR=uploads
-```
-
-## Database
-
-The canonical schema is `src/main/resources/schema.sql`. It is idempotent and
-can be applied to an empty database or to an existing schema.
+## Run locally
 
 ```powershell
+Copy-Item .env.example .env
+# edit .env: set KIWI_DB_PASSWORD and KIWI_JWT_SECRET (at least 32 bytes)
 .\gradlew.bat migrate
-```
-
-## Run
-
-```powershell
 .\gradlew.bat run
-curl.exe -i http://localhost:8080/api/health
+curl.exe -i http://localhost:8081/api/health
 ```
 
-## Docker
+`migrate` creates the tables from `src/main/resources/schema.sql`. It is safe to
+run again. The server does not create tables by itself. The `.env` file must
+exist (it can be empty if you use real environment variables).
 
-Build and run the server with PostgreSQL:
+## Run with Docker
 
 ```powershell
 Copy-Item .env.example .env
 # edit .env: set KIWI_DB_PASSWORD and KIWI_JWT_SECRET
 docker compose up --build
-curl.exe -i http://localhost:8080/api/health
+curl.exe -i http://localhost:8081/api/health
 ```
 
-Compose starts PostgreSQL 16 as `db` and the server as `server`. The
-entrypoint waits for the database, applies `schema.sql`, then starts Jetty.
-Data persists in the `kiwi-db` and `kiwi-uploads` volumes. Compose always uses
-`jdbc:postgresql://db:5432/kiwi`; only the published host port is configurable
-through `KIWI_HOST_PORT` (default `8080`).
+Compose starts PostgreSQL 16 (`db`) and the server (`server`). The container
+entrypoint waits for the database and applies the schema before it starts the
+server. Data is kept in the `kiwi-db` and `kiwi-uploads` volumes. Change the
+published port with `KIWI_HOST_PORT` (default `8081`).
 
-Run the image alone:
+## Configuration
 
-```powershell
-docker build -t kiwi-server .
-docker run --rm -p 8080:8080 `
-  -e KIWI_DB_URL=jdbc:postgresql://<host>:5432/mydb `
-  -e KIWI_DB_USER=postgres `
-  -e KIWI_DB_PASSWORD=<password> `
-  -e KIWI_JWT_SECRET=<at-least-32-bytes> `
-  -v kiwi-uploads:/app/uploads `
-  kiwi-server
-```
-
-The schema initializer runs automatically on every start. The container runs as
-the non-root user `kiwi` and exposes `/api/health` as its Docker healthcheck.
-
-## API
-
-Base path `/api`. Every response uses:
-
-```json
-{"success": true, "message": null, "data": {}}
-```
-
-Protected routes require `Authorization: Bearer <jwt>`. File upload uses
-`Authorization: Delivery <token>`.
-
-| Method | Path | Purpose |
+| Variable | Required | Default |
 |---|---|---|
-| GET | `/api/health` | Liveness |
-| POST | `/api/auth/register` | Account + keys + JWT |
-| POST | `/api/auth/login` | JWT |
-| POST | `/api/auth/logout` | Revoke session |
-| GET | `/api/auth/me` | Current account |
-| GET | `/api/users/search?username=` | Exact user lookup by username |
-| PUT | `/api/keys/bundle` | Replace caller's two public keys |
-| GET | `/api/keys/bundle/{userId}` | Fetch another user's bundle |
-| POST | `/api/conversations/direct` | Idempotent 1:1 conversation |
-| POST | `/api/conversations/group` | Create group; caller is owner |
-| GET | `/api/conversations` | Caller's conversations |
-| GET | `/api/conversations/{id}` | One conversation |
-| PUT | `/api/conversations/{id}/meta` | Owner replaces encrypted metadata |
-| POST | `/api/conversations/{id}/members` | Owner adds a member |
-| POST | `/api/conversations/{id}/invites` | Owner mints one invite code |
-| DELETE | `/api/conversations/{id}/invites` | Owner revokes the active code |
-| POST | `/api/conversations/join` | Join a group with an invite code |
-| POST | `/api/conversations/{id}/leave` | Member leaves; last owner deletes |
-| DELETE | `/api/conversations/{id}/members/{userId}` | Owner kicks |
-| DELETE | `/api/conversations/{id}` | Owner deletes group |
-| POST | `/api/messages` | Persist and relay a message |
-| GET | `/api/messages/{conversationId}?since=&limit=` | Conversation history |
-| GET | `/api/sync?since=&limit=` | All-conversation sync stream |
-| POST | `/api/files/token` | Mint single-use upload token |
-| POST | `/api/files` | Upload encrypted blob |
-| GET | `/api/files/{fileId}` | Download encrypted blob |
+| `KIWI_DB_PASSWORD` | Yes | none |
+| `KIWI_JWT_SECRET` (32+ bytes) | Yes | none |
+| `KIWI_PORT` | No | `8080` (`.env.example` sets `8081`) |
+| `KIWI_DB_URL` | No | `jdbc:postgresql://localhost:5432/mydb` |
+| `KIWI_DB_USER` | No | `postgres` |
+| `KIWI_TOKEN_TTL_MIN` | No | `1440` |
+| `KIWI_UPLOAD_DIR` | No | `./uploads` |
 
-Message types: `TEXT`, `FILE_KEY`, `SENDER_KEY`. Group messages require an
-`epoch` less than or equal to the conversation's current epoch. `SENDER_KEY`
-requires a `recipientId` and is delivered only to that member.
+See [`docs/configuration.md`](docs/configuration.md) for details.
 
-Page sizes default to 100; maximum is 1000. The server never advances a sync
-cursor; the client owns `since`.
+## API in short
 
-Invite codes are owner-only, hashed at rest, unlimited-use while active, and
-default to 24 hours. A group has at most one active code; minting a new one
-revokes the old one. Kick revokes the active code. Invite codes are returned in
-full only by the mint response.
+Base path `/api`. Every answer looks like
+`{"success": true, "message": null, "data": {}}`. Protected routes need
+`Authorization: Bearer <jwt>`. File upload uses `Authorization: Delivery <token>`.
 
-Status codes: `400` malformed, `401` unauthenticated, `403` forbidden, `404`
-not found, `405` wrong method, `409` conflict, `413` too large, `500` internal.
+| Area | Routes |
+|---|---|
+| Health | `GET /api/health` |
+| Auth | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` |
+| Users | `GET /api/users/search?username=` |
+| Keys | `PUT /api/keys/bundle`, `GET /api/keys/bundle/{userId}` |
+| Conversations | `/api/conversations` (direct, group, list, get, meta, members, invites, join, leave, delete) |
+| Messages | `POST /api/messages`, `GET /api/messages/{conversationId}` |
+| Sync | `GET /api/sync` |
+| Files | `POST /api/files/token`, `POST /api/files`, `GET /api/files/{fileId}` |
+| WebSocket | `ws://<host>:<port>/ws?token=<jwt>` |
 
-## WebSocket
-
-```text
-ws://<host>:<port>/ws?token=<jwt>
-```
-
-- Invalid/revoked token closes with `1008`.
-- `PING` → `PONG`.
-- Client sends `MESSAGE`; server persists, sends `ACK`, pushes `MESSAGE`.
-- `ACK` carries `messageId`, `sequence`, `clientMsgId`, `duplicate`.
-- `MESSAGE` push carries `senderId`, `recipientId`, `epoch`, `sequence`,
-  ciphertext, IV, type, client message id.
-- `SENDER_KEY` is pushed only to its recipient.
-- Conversation events: `CONVERSATION_CHANGED` (reason + epoch + affected
-  user), `CONVERSATION_REMOVED`, `CONVERSATION_DELETED`.
-- HTTP history/sync remains the recovery path after reconnect.
-
-## Security invariants
-
-1. No content cryptography on the server.
-2. `ciphertext`, `iv`, and `encryptedMeta` round-trip verbatim.
-3. Sender id is server-derived; content is sealed.
-4. Every send, fetch, sync, and socket message checks membership.
-5. `SENDER_KEY` is routed only to `recipient_id`.
-6. Owner-only group operations are enforced server-side.
-7. Logs never contain passwords, JWTs, ciphertext, IVs, keys, or raw invite
-   codes.
-8. Invite codes are stored only as SHA-256 hashes.
-9. `SecurityInvariantTest` enforces the no-content-crypto rule.
+Details: [HTTP API](docs/api/README.md) and [WebSocket](docs/websocket.md).
 
 ## Tests
 
 ```powershell
-$env:KIWI_TEST_DB_URL="jdbc:postgresql://localhost:5432/mydb"
+$env:KIWI_TEST_DB_URL="jdbc:postgresql://localhost:5432/kiwi_test"
 $env:KIWI_TEST_DB_USER="postgres"
 $env:KIWI_TEST_DB_PASSWORD="<password>"
 .\gradlew.bat cleanTest test
 ```
 
-Without `KIWI_TEST_DB_*`, database-backed tests are skipped.
+Use a separate test database and apply the schema to it first. Without
+`KIWI_TEST_DB_*`, database tests are skipped. See [`docs/setup.md`](docs/setup.md).
+
+## Not included
+
+HTTPS, rate limiting, CORS, delivery or read receipts, online status, push
+notifications, multi-device support, automatic data clean-up, and running more
+than one server process. See [`docs/security.md`](docs/security.md).

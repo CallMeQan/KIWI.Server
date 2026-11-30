@@ -1,75 +1,66 @@
-# Key Bundle API
+# Keys
 
-Routes under `/api/keys/*`. All require a bearer token.
+Every user has one **key bundle**: two public keys.
 
-A bundle contains exactly two opaque public keys:
+| Key | Purpose (for the client) |
+|---|---|
+| `encryptionPublicKey` | Other users encrypt data for this user with it |
+| `identitySigningPublicKey` | Other users check this user's signatures with it |
 
-- `encryptionPublicKey` for message/file encryption.
-- `identitySigningPublicKey` for identity signatures.
+The server stores both as plain text and returns them exactly as received. It
+does not check that they are real keys, and it does not hold any private key.
+Clients must verify keys themselves. See [Security](../security.md).
 
-The server performs presence and length checks only. It never trims, decodes,
-parses, verifies, or logs key material. Clients are responsible for verifying
-keys out of band.
+A bundle is created at registration. Use `PUT` to replace it.
 
-## Upload or rotate
+## `PUT /api/keys/bundle`
 
-`PUT /api/keys/bundle`
+Replace the signed-in user's bundle. Bearer token needed.
 
 Request:
 
 ```json
 {
-  "encryptionPublicKey": "<opaque key>",
-  "identitySigningPublicKey": "<opaque key>"
+  "encryptionPublicKey": "<public key text>",
+  "identitySigningPublicKey": "<public key text>"
 }
 ```
 
-Response `200`:
+Both fields are required, not blank, and at most 16,384 characters.
+
+Answer `200`:
 
 ```json
 {
   "success": true,
   "message": null,
   "data": {
-    "userId": 1,
-    "encryptionPublicKey": "<opaque key>",
-    "identitySigningPublicKey": "<opaque key>",
-    "updatedAt": "2026-11-02T03:52:13Z"
+    "userId": 7,
+    "encryptionPublicKey": "<public key text>",
+    "identitySigningPublicKey": "<public key text>",
+    "updatedAt": "2026-11-02T03:52:13.116Z"
   }
 }
 ```
 
-Rules:
+Errors: `400` for a missing, blank, or too long key.
 
-- Both fields are required and must not be blank.
-- Each field is at most 16,384 characters.
-- Upload is an upsert; the existing bundle is replaced.
-- Values round-trip byte-for-byte.
+No one is told about a changed key. Other clients see the new key the next time
+they fetch it.
 
-Errors: `400` invalid keys, `401` unauthenticated.
+## `GET /api/keys/bundle/{userId}`
 
-## Fetch
+Get any user's bundle. Bearer token needed. Any signed-in user can read any
+bundle.
 
-`GET /api/keys/bundle/{userId}`
-
-Canonical fetch for another user's public bundle. The alias
-`GET /api/keys/{userId}` behaves identically.
-
-Response `200`: the same `KeyBundleResponse`.
+Answer `200`: same shape as above.
 
 Errors:
 
-- `400` invalid user ID.
-- `404` unknown or soft-deleted user has no bundle.
-- `401` unauthenticated.
+| Status | Message | Cause |
+|---|---|---|
+| `400` | Invalid user ID | `userId` is not a positive number |
+| `404` | Key bundle not found | No bundle, or the user is deleted |
 
-## Registration interaction
-
-Registration accepts both keys and stores them in the same transaction as the
-user, profile, and session. A registration with missing or oversized keys fails
-with `400` and creates nothing.
-
-## Rotation
-
-There is no version or history. Rotation overwrites both keys and `updatedAt`.
-Clients that cached an old bundle must refetch it.
+There is no shorter route like `/api/keys/{userId}`. Always use
+`/api/keys/bundle/{userId}`.

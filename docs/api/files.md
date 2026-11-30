@@ -1,120 +1,112 @@
-# File API
+# Files
 
-Routes under `/api/files`. Files are encrypted blobs; the server never inspects
-their contents.
+The server stores encrypted file blobs. The client encrypts the file before
+upload and shares the key inside an encrypted message (a `FILE_KEY` message,
+see [Messages](messages.md)). The server cannot read the file.
 
-Flow:
+A file is **not** linked to a user, a conversation, or a message on the
+server. The client must send the `fileId` to others inside an encrypted message.
 
-1. Authenticated client mints a single-use upload token.
-2. Client uploads the encrypted blob with that token.
-3. Recipient downloads the blob with a bearer token.
-4. The file ID and key travel inside an encrypted `FILE_KEY` message.
+## Upload steps
 
-## Mint upload token
+1. `POST /api/files/token` (with your Bearer token) to get a single-use token.
+2. `POST /api/files` with `Authorization: Delivery <token>` and the bytes as the
+   body.
+3. Send the returned `fileId` (and the file key) to the other members in an
+   encrypted message.
 
-`POST /api/files/token`
+## `POST /api/files/token`
 
-Requires a bearer token.
+Get an upload token. Bearer token needed. No body.
 
-Response `201`:
+Answer `201` (with `Cache-Control: no-store`):
 
 ```json
 {
   "success": true,
   "message": null,
   "data": {
-    "token": "<43-character base64url token>",
+    "token": "q2Vx...43-characters...",
     "tokenType": "Delivery",
-    "expiresAt": "2026-11-02T04:02:13Z"
+    "expiresAt": "2026-11-02T04:02:13.116Z"
   }
 }
 ```
 
-Behavior:
+- The token has 43 characters (32 random bytes, URL-safe Base64).
+- It is valid for **10 minutes** and works **once**.
+- The server keeps only its hash.
+- Tokens are not tied to a user.
 
-- Generates 32 random bytes with `SecureRandom`, encoded as unpadded base64url.
-- Stores only the lowercase SHA-256 hex digest, never the raw token.
-- Lifetime is 10 minutes.
-- `Cache-Control: no-store`.
-- The token is not bound to a user; it authorizes one upload.
+## `POST /api/files`
 
-## Upload file
-
-`POST /api/files`
-
-Authentication:
+Upload the encrypted bytes. **No Bearer token.** Use the delivery token:
 
 ```http
+POST /api/files
 Authorization: Delivery <token>
+Content-Type: application/octet-stream
+Content-Length: <bytes>
+
+<raw bytes>
 ```
 
-This exact route is public to the bearer filter because it uses a delivery
-token. Other `/api/files` routes still require a bearer token.
-
-Request body: raw encrypted bytes.
-
-Response `201`:
-
-```json
-{
-  "success": true,
-  "message": null,
-  "data": {
-    "fileId": 42,
-    "size": 2048
-  }
-}
+```powershell
+curl.exe -X POST -H "Authorization: Delivery <token>" `
+  --data-binary "@encrypted.bin" -H "Content-Type: application/octet-stream" `
+  http://localhost:8081/api/files
 ```
 
 Rules:
 
-- The token is single-use. A used, expired, malformed, or unknown token returns
-  `401 Invalid delivery token`.
-- The blob must be non-empty.
-- Maximum size is 26,214,400 bytes (25 MiB); larger returns `413`.
-- The server creates `KIWI_UPLOAD_DIR/files`, streams the body to a temporary
-  file with a hard limit, atomically moves it to a UUID filename, then inserts
-  metadata.
-- If metadata insertion fails, the stored blob is deleted.
-- No content type is trusted or stored.
+- The body is the raw bytes, not JSON.
+- Maximum size: **25 MiB** (26,214,400 bytes). An empty body is not allowed.
+- Send a `Content-Length` header. The server checks it first, before it uses
+  up your token. If the real data is bigger than the limit, it stops reading.
 
-## Download file
+Answer `201`:
 
-`GET /api/files/{fileId}`
-
-Requires a bearer token.
-
-Response `200`:
-
-- `Content-Type: application/octet-stream`
-- `Content-Length` set to the stored size
-- `Content-Disposition: attachment`
-- `Cache-Control: no-store`
-- `X-Content-Type-Options: nosniff`
-
-The file is streamed from disk. On success the server best-effort updates
-`last_downloaded_at`; a failure to update the timestamp does not fail the
-download.
-
-Errors: `400` invalid file ID, `401` unauthenticated, `404` missing file or
-missing blob, `500` unreadable storage.
-
-Security note: download requires authentication but does not check conversation
-membership or uploader identity. File IDs are sequential. A client must treat
-file IDs and keys as secrets delivered inside encrypted messages.
-
-## Storage layout
-
-```text
-KIWI_UPLOAD_DIR/
-  files/
-    <uuid>.bin
+```json
+{"success": true, "message": null, "data": {"fileId": 88, "size": 1048576}}
 ```
 
-`file_attachments.storage_path` stores `files/<uuid>.bin`. Paths are resolved
-under the upload root and rejected if they escape it.
+Errors:
 
-## Related
+| Status | Message | Cause |
+|---|---|---|
+| `401` | Invalid delivery token | Header missing or not `Delivery <token>`, token unknown, already used, expired, or in the wrong format |
+| `400` | File is empty | Zero bytes |
+| `413` | File is too large | Over 25 MiB |
+| `405` | Method not allowed | Not `POST` |
 
-- [Database](../database.md) for `delivery_tokens` and `file_attachments`.
-- [Configuration](../configuration.md) for upload limits.
+The token is used up as soon as it is accepted. If the upload then fails (for
+example, a network error or an empty body), get a new token and try again.
+
+The file is saved as `<KIWI_UPLOAD_DIR>/files/<random>.bin`. The server does not
+keep the original file name or content type.
+
+## `GET /api/files/{fileId}`
+
+Download the encrypted bytes. Bearer token needed. Any signed-in user can
+download any `fileId`, so the client's encryption is what keeps the content
+private.
+
+Answer `200` with the raw bytes and these headers:
+
+```http
+Content-Type: application/octet-stream
+Content-Length: <bytes>
+Cache-Control: no-store
+X-Content-Type-Options: nosniff
+Content-Disposition: attachment
+```
+
+The server remembers when a file was first downloaded (`last_downloaded_at`).
+
+Errors: `400` "Invalid file ID", `404` "File not found". `404` also happens if
+the file is missing on disk or its size does not match the database.
+
+## Clean-up
+
+Nothing deletes files automatically. Files that were never used, and files
+from groups that were later deleted, stay on disk. See [Database](../database.md#clean-up-that-is-not-automatic).

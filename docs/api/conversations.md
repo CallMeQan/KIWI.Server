@@ -1,285 +1,250 @@
-# Conversation API
+# Conversations
 
-Routes: `/api/conversations/*`. All require a bearer token.
+A conversation is either **DIRECT** (two users) or **GROUP** (one owner and
+members). All routes need a Bearer token. See [conventions](README.md) first.
+For the ideas behind groups (epoch, history floor, invites) read
+[Groups](../features/groups.md).
 
-## Conversation object
+## The conversation object
+
+Most routes below return this object in `data`:
 
 ```json
 {
   "conversationId": 12,
   "type": "GROUP",
-  "encryptedMeta": "<opaque metadata>",
-  "createdAt": "2026-11-02T03:52:13Z",
-  "memberIds": [1, 4, 9],
+  "encryptedMeta": "<opaque text or null>",
+  "createdAt": "2026-11-02T03:52:13.116Z",
+  "memberIds": [7, 9, 15],
   "myRole": "OWNER",
   "epoch": 3,
-  "lastMsgId": 87
+  "lastMsgId": 345
 }
 ```
 
-- `type` is `DIRECT` or `GROUP`.
-- `encryptedMeta` is `null` for direct conversations and opaque for groups.
-- `memberIds` is the current roster.
-- `myRole` is `OWNER` or `MEMBER`. Direct conversations have no owner.
-- `epoch` starts at `0` and bumps on membership changes.
-- `lastMsgId` is the highest committed message ID.
-
-## Create or reopen direct conversation
-
-`POST /api/conversations/direct`
-
-Request:
-
-```json
-{"peerId": 2}
-```
-
-Response `200`: the conversation object with `type: "DIRECT"`, ordered
-`memberIds`, `myRole: "MEMBER"`, and `encryptedMeta: null`.
-
-Behavior:
-
-- Idempotent and race-safe. Concurrent calls for the same pair return one row.
-- The pair is stored as `(min(userId, peerId), max(userId, peerId))`.
-- Self conversation is rejected with `400`.
-- Unknown or soft-deleted peer returns `404`.
-- A `CONVERSATION_CHANGED` event with reason `CREATED` is published for the
-  returned conversation, including on reopen.
-
-## Create group
-
-`POST /api/conversations/group`
-
-Request:
-
-```json
-{"encryptedMeta": "<opaque metadata>"}
-```
-
-Response `201`: the conversation object with `type: "GROUP"`, the caller as the
-only `OWNER`, one member ID, epoch `0`, and `lastMsgId: 0`.
-
-Rules:
-
-- `encryptedMeta` is required, non-blank, and at most 1,000,000 characters.
-- The creator is the only initial member. Add others through the member endpoint.
-- A `CONVERSATION_CHANGED` event with reason `CREATED` is published.
-
-## List conversations
-
-`GET /api/conversations`
-
-Response `200`: an array of conversation objects for every membership. Ordering
-is by `lastMsgId` descending, then creation time.
-
-## Read one conversation
-
-`GET /api/conversations/{id}`
-
-Response `200`: the conversation object.
-
-Errors: `400` invalid ID, `403` caller is not a member, `404` missing
-conversation.
-
-## Replace group metadata
-
-`PUT /api/conversations/{id}/meta`
-
-Request:
-
-```json
-{"encryptedMeta": "<replacement opaque metadata>"}
-```
-
-Response `200`: the updated conversation object.
-
-Rules:
-
-- Group only; direct conversations return `400`.
-- Owner only; other members get `403`.
-- Metadata is required, non-blank, and at most 1,000,000 characters.
-- The value is stored verbatim.
-- A `CONVERSATION_CHANGED` event with reason `META` is published to all members.
-
-## Add member
-
-`POST /api/conversations/{id}/members`
-
-Request:
-
-```json
-{"userId": 7}
-```
-
-Response `200`: the updated conversation object.
-
-Rules:
-
-- Group only.
-- Owner only. Non-owners get `403`.
-- The target must exist and not be soft-deleted; otherwise `404`.
-- An existing member returns `409`.
-- The new member's `historyFloorMsgId` is set to the conversation's current
-  `lastMsgId`, so they cannot fetch pre-join messages.
-- Membership insert and epoch bump happen in one transaction. A concurrent
-  double-add produces one success and one `409`, with one epoch bump.
-- A `CONVERSATION_CHANGED` event with reason `MEMBER_ADDED`, the new epoch, and
-  `affectedUserId` is sent to every member including the new one.
-
-## Mint invite code
-
-`POST /api/conversations/{id}/invites`
-
-Request (optional):
-
-```json
-{"expiresInMinutes": 1440}
-```
-
-Response `201`:
-
-```json
-{
-  "inviteId": 3,
-  "conversationId": 12,
-  "code": "7Q4M2X9TAB3C",
-  "expiresAt": "2026-11-03T12:00:00Z"
-}
-```
-
-Rules:
-
-- Group only; direct conversations return `400`.
-- Owner only. Non-members and non-owners get `403`.
-- Empty body or omitted `expiresInMinutes` means `1440` (24 hours).
-- Allowed lifetime is `1..43200` minutes; anything else returns `400`.
-- Minting revokes the previous active code in the same transaction.
-- Only the SHA-256 hash is stored. The raw code is returned once with
-  `Cache-Control: no-store`.
-- Mint publishes no WebSocket event.
-
-## Revoke invite code
-
-`DELETE /api/conversations/{id}/invites`
-
-Response `200`:
-
-```json
-{"conversationId": 12, "revoked": true}
-```
-
-Rules:
-
-- Group only and owner only, with the same status codes as mint.
-- Revokes the active code. Idempotent when no code is active.
-- Publishes no WebSocket event.
-
-## Join by invite code
-
-`POST /api/conversations/join`
-
-Request:
-
-```json
-{"code": "7Q4M2X9TAB3C"}
-```
-
-Response `200`: the conversation object with the caller in `memberIds` and
-`myRole: "MEMBER"`.
-
-Rules:
-
-- Authenticated users only.
-- Codes are normalized by uppercasing and removing hyphens/whitespace. A blank
-  or malformed code returns `400`.
-- Unknown, expired, and revoked codes return `404` for non-members.
-- An existing member redeeming a known code gets the conversation without an
-  epoch bump or event.
-- A successful join sets `historyFloorMsgId` to the current `lastMsgId`, bumps
-  the epoch once, and publishes `CONVERSATION_CHANGED` with reason
-  `MEMBER_JOINED`, the new epoch, and `affectedUserId`.
-- Codes are unlimited-use while active.
-
-## Leave group
-
-`POST /api/conversations/{id}/leave`
-
-Response `200`:
-
-```json
-{"conversationId": 12, "left": true}
-```
-
-Rules:
-
-- Group only; direct conversations return `400`.
-- Caller must be a member; otherwise `403`.
-- A non-owner member is removed and the epoch bumps once.
-- An owner with other members remaining gets `403`.
-- An owner who is the last member deletes the group. Members, messages, and
-  related rows cascade away.
-- Normal leave publishes `CONVERSATION_CHANGED` with `MEMBER_LEFT` to remaining
-  members and `CONVERSATION_REMOVED` with reason `LEFT` to the leaving user.
-- Final owner leave publishes `CONVERSATION_DELETED` to the leaving owner only.
-- The HTTP response is `left: true` in both cases. A later `GET` returns `404`
-  if the group was deleted.
-
-## Kick member
-
-`DELETE /api/conversations/{id}/members/{userId}`
-
-Response `200`:
-
-```json
-{
-  "conversationId": 12,
-  "memberIds": [1, 9],
-  "epoch": 4,
-  "removedUserId": 7
-}
-```
-
-Rules:
-
-- Group only.
-- Owner only. Non-owners get `403`.
-- Owner cannot kick themselves or another owner; both return `400`.
-- Target must be a current member; otherwise `404`.
-- Removal and epoch bump happen in one transaction.
-- Kicking also revokes the group's active invite code in that transaction.
-- Publishes `CONVERSATION_CHANGED` with `MEMBER_KICKED` to remaining members and
-  `CONVERSATION_REMOVED` with reason `KICKED` to the removed user.
-
-## Delete group
-
-`DELETE /api/conversations/{id}`
-
-Response `200`:
-
-```json
-{"conversationId": 12, "deleted": true}
-```
-
-Rules:
-
-- Group only.
-- Owner only.
-- Hard delete; members and messages cascade.
-- Publishes `CONVERSATION_DELETED` to all former members.
-
-## Errors
-
-| Status | Condition |
+| Field | Meaning |
 |---|---|
-| `400` | Invalid ID, missing or oversized metadata, invalid invite code or lifetime, group-only operation on a direct conversation, owner self-kick or owner-as-target |
-| `401` | Missing or invalid bearer token |
-| `403` | Not a member, not an owner, or non-final owner leave |
-| `404` | Missing conversation, member, target user, or active invite code |
-| `409` | Target is already a member |
-| `405` | Wrong method |
+| `type` | `DIRECT` or `GROUP` |
+| `encryptedMeta` | Group info (name, picture, and so on), encrypted by the client. `null` for direct chats. |
+| `memberIds` | User ids of the members, sorted from low to high |
+| `myRole` | The caller's role: `OWNER` or `MEMBER`. In direct chats it is always `MEMBER`. |
+| `epoch` | Starts at `0`. Goes up by one when the member list changes. |
+| `lastMsgId` | Id of the newest message. `0` if there are none. |
 
-## Related
+## Rules for roles
 
-- [WebSocket events](../websocket.md) for `CONVERSATION_CHANGED`,
-  `CONVERSATION_REMOVED`, and `CONVERSATION_DELETED`.
-- [Messages](messages.md) for the epoch rule.
+- The user who creates a group is its only `OWNER`. Ownership cannot be moved.
+- Only the owner can: change the info, add members, kick, make or revoke
+  invites, and delete the group.
+- Direct conversations support none of the group routes. They return `400`
+  "Direct conversations do not support this operation" (or "...invites").
+
+## Direct conversations
+
+### `POST /api/conversations/direct`
+
+Open the 1:1 conversation with another user. It is safe to repeat: if the
+conversation already exists, you get the same one back.
+
+```json
+{"peerId": 9}
+```
+
+Answer `200` with the conversation object (the status is `200` even when it is
+newly created).
+
+Errors: `400` "peerId must be positive" or "Cannot create a direct conversation
+with yourself"; `404` "User not found" (no such user, or the user is deleted).
+
+Realtime: `CONVERSATION_CHANGED` (`CREATED`) goes to both users.
+
+## Groups
+
+### `POST /api/conversations/group`
+
+Create a group. You become the owner and the only member.
+
+```json
+{"encryptedMeta": "<opaque text>"}
+```
+
+`encryptedMeta` is required, not blank, at most 1,000,000 characters.
+
+Answer `201` with the conversation object (`epoch` is `0`).
+
+### `PUT /api/conversations/{id}/meta`
+
+Replace the group info. Owner only. The epoch does **not** change.
+
+```json
+{"encryptedMeta": "<opaque text>"}
+```
+
+Answer `200` with the conversation object. Realtime: `CONVERSATION_CHANGED`
+(`META`).
+
+### `POST /api/conversations/{id}/members`
+
+Add a user to the group. Owner only.
+
+```json
+{"userId": 15}
+```
+
+Answer `200` with the conversation object. The epoch goes up by one. The new
+member cannot read older messages.
+
+Errors: `400` "userId must be positive"; `404` "User not found"; `409`
+"Already a member". Realtime: `CONVERSATION_CHANGED` (`MEMBER_ADDED`).
+
+### `DELETE /api/conversations/{id}/members/{userId}`
+
+Remove a member. Owner only. Any active invite code is revoked, and the epoch
+goes up by one.
+
+Answer `200`:
+
+```json
+{
+  "success": true,
+  "message": null,
+  "data": {"conversationId": 12, "memberIds": [7, 9], "epoch": 4, "removedUserId": 15}
+}
+```
+
+Errors: `400` "The owner cannot kick themselves" or "The owner cannot be kicked";
+`404` "Member not found". Realtime: `CONVERSATION_CHANGED` (`MEMBER_KICKED`) to
+the remaining members, and `CONVERSATION_REMOVED` (`KICKED`) to the removed
+user.
+
+### `POST /api/conversations/{id}/leave`
+
+Leave a group. Any member. No body.
+
+- A normal member is removed and the epoch goes up by one.
+- The owner can leave only when they are the **only** member. Then the group is
+  deleted.
+- The owner with other members gets `403` "The owner cannot leave while other
+  members remain". They must kick the others or delete the group.
+
+Answer `200`:
+
+```json
+{"success": true, "message": null, "data": {"conversationId": 12, "left": true}}
+```
+
+Realtime: `CONVERSATION_CHANGED` (`MEMBER_LEFT`) to the remaining members and
+`CONVERSATION_REMOVED` (`LEFT`) to the user who left. If the group was deleted,
+`CONVERSATION_DELETED` to the owner instead.
+
+### `DELETE /api/conversations/{id}`
+
+Delete the whole group. Owner only. Members, messages, and invite codes are
+deleted too. Files on disk are not touched.
+
+Answer `200`:
+
+```json
+{"success": true, "message": null, "data": {"conversationId": 12, "deleted": true}}
+```
+
+Realtime: `CONVERSATION_DELETED` to all former members.
+
+## Reading conversations
+
+### `GET /api/conversations`
+
+List every conversation of the caller (direct and group). The newest activity
+comes first (sorted by `lastMsgId`, then by creation time).
+
+Answer `200`: an array of conversation objects.
+
+### `GET /api/conversations/{id}`
+
+Get one conversation.
+
+Errors: `404` "Conversation not found"; `403` "Not a conversation member".
+
+## Invite codes
+
+An invite code lets someone join a group without the owner adding them.
+
+- 12 characters from `0123456789ABCDEFGHJKMNPQRSTVWXYZ`. When you type or
+  show a code you can add dashes or spaces and use any letter case. They are
+  ignored.
+- A group has at most one active code. Making a new one revokes the old one.
+- A code works for many people until it expires or is revoked.
+- The server stores only a hash. The full code is returned **once**, in the
+  answer to the make request. Save it then.
+
+### `POST /api/conversations/{id}/invites`
+
+Make a code. Owner only. The body is optional.
+
+```json
+{"expiresInMinutes": 60}
+```
+
+`expiresInMinutes` is from `1` to `43200` (30 days). The default is `1440`
+(24 hours).
+
+Answer `201` (with `Cache-Control: no-store`):
+
+```json
+{
+  "success": true,
+  "message": null,
+  "data": {
+    "inviteId": 3,
+    "conversationId": 12,
+    "code": "7K3M9Q2XB8TD",
+    "expiresAt": "2026-11-03T03:52:13.116Z"
+  }
+}
+```
+
+### `DELETE /api/conversations/{id}/invites`
+
+Revoke the active code. Owner only. It succeeds even if there is no active code.
+
+Answer `200`:
+
+```json
+{"success": true, "message": null, "data": {"conversationId": 12, "revoked": true}}
+```
+
+Other methods on `/invites` return `405` with `Allow: POST, DELETE`.
+
+### `POST /api/conversations/join`
+
+Join a group with a code. Any signed-in user.
+
+```json
+{"code": "7K3M-9Q2X-B8TD"}
+```
+
+Answer `200` with the conversation object (`myRole` is `MEMBER`). The epoch
+goes up by one. The new member cannot read messages sent before they joined.
+
+Errors:
+
+| Status | Message | Cause |
+|---|---|---|
+| `400` | Invite code is invalid | Wrong length or wrong characters |
+| `404` | Invite not found | Unknown, expired, or revoked code |
+
+If you are already a member and the code is one the server knows, you get the
+conversation back and nothing changes (no new epoch, no event).
+
+Realtime: `CONVERSATION_CHANGED` (`MEMBER_JOINED`).
+
+## Errors that apply to many routes
+
+| Status | Message | Cause |
+|---|---|---|
+| `400` | Invalid conversation ID | `{id}` is not a positive number |
+| `400` | Direct conversations do not support ... | Group route used on a direct chat |
+| `403` | Not a conversation member | Caller is not in the conversation |
+| `403` | Only the group owner can ... | Owner-only route used by a member |
+| `404` | Conversation not found | No such conversation |
+| `405` | Method not allowed | Wrong method. See the `Allow` header. |

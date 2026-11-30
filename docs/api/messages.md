@@ -1,114 +1,106 @@
-# Message API
+# Messages
 
-Routes under `/api/messages`. All require a bearer token.
+Send messages and read the history of one conversation. Bearer token needed.
+The server stores `ciphertext` and `iv` as given and never opens them.
+See [Messaging and sync](../features/messaging.md) for the big picture.
 
-Message content is opaque. The server validates shape, size, membership,
-message type, epoch, and recipient rules; it never reads `ciphertext` or `iv`.
+## Message types
 
-## Send message
+| `messageType` | Use | `recipientId` | Who can read it |
+|---|---|---|---|
+| `TEXT` | A chat message | not allowed | All members who can see that point in history |
+| `FILE_KEY` | The key and info for an uploaded file (encrypted by the client) | not allowed | Same as `TEXT` |
+| `SENDER_KEY` | A key package for **one** member of a group | required | Only the recipient |
 
-`POST /api/messages`
+Any other value gives `400` "Invalid messageType". The value is case-sensitive.
+
+## `POST /api/messages`
+
+Save a message and push it to the other members.
 
 Request:
 
 ```json
 {
   "conversationId": 12,
-  "ciphertext": "<opaque ciphertext>",
-  "iv": "<opaque iv>",
+  "ciphertext": "<opaque text>",
+  "iv": "<opaque text>",
   "messageType": "TEXT",
-  "clientMsgId": "0b9f3d9e-7c2a-4f4e-9b2a-1d6f7e8a9b0c",
+  "clientMsgId": "c-0001",
   "epoch": 3,
   "recipientId": null
 }
 ```
 
-Response `201`:
+| Field | Rules |
+|---|---|
+| `conversationId` | Positive. The caller must be a member. |
+| `ciphertext` | Required, not blank, at most 1,000,000 characters. |
+| `iv` | Required, not blank, at most 64 characters. |
+| `messageType` | `TEXT`, `FILE_KEY`, or `SENDER_KEY`. |
+| `clientMsgId` | Required, 1 to 64 characters. You choose it. It makes sending safe to repeat. |
+| `epoch` | **Required in groups.** Must be between `0` and the group's current epoch. Ignored in direct chats. |
+| `recipientId` | Required for `SENDER_KEY`, must be `null` for the other types. |
+
+Rules for `SENDER_KEY`:
+
+- Only in groups (`400` "Sender key packages belong to group conversations").
+- The recipient must be set (`400`), must not be the sender (`400`), and must be
+  a member (`403` "Recipient is not a conversation member").
+
+Answer `201`:
 
 ```json
 {
   "success": true,
   "message": null,
   "data": {
-    "messageId": 88,
-    "clientMsgId": "0b9f3d9e-7c2a-4f4e-9b2a-1d6f7e8a9b0c",
-    "createdAt": "2026-11-02T03:52:13Z",
+    "messageId": 345,
+    "clientMsgId": "c-0001",
+    "createdAt": "2026-11-02T03:52:13.116Z",
     "duplicate": false
   }
 }
 ```
 
-`messageId` is also the message `sequence` used by cursors. The HTTP send
-response does not repeat `sequence`; use `messageId`.
+The sender is always the signed-in user. A `senderId` in the request is ignored.
 
-### Message types
+### Safe repeat (`duplicate`)
 
-| Type | Meaning | Recipient |
+If you send the same `clientMsgId` again in the same conversation (and with the
+same `recipientId`, for sender keys), the server does **not** save a second
+message. It returns the first one with `duplicate: true` (still status `201`) and
+pushes nothing. If a request times out, send it again with the same
+`clientMsgId`.
+
+Use a new `clientMsgId` for each new message. Random UUIDs work well.
+
+### Errors
+
+| Status | Message | Cause |
 |---|---|---|
-| `TEXT` | Normal encrypted message | Must be absent |
-| `FILE_KEY` | Encrypted file key / file reference | Must be absent |
-| `SENDER_KEY` | Sender-key package for one member | Required; must be a group member other than the sender |
+| `400` | ciphertext / iv / clientMsgId ... | A field rule failed |
+| `400` | Invalid messageType | Unknown type |
+| `400` | recipientId is only allowed for SENDER_KEY messages | |
+| `403` | Not a conversation member | |
+| `404` | Conversation not found | |
+| `409` | Message epoch is ahead of the conversation | Group message with a missing, negative, or too high `epoch` |
 
-### Validation
+### Realtime
 
-- `conversationId` must be positive.
-- `ciphertext` is required, non-blank, and at most 1,000,000 characters.
-- `iv` is required, non-blank, and at most 64 characters.
-- `clientMsgId` is required and 1-64 characters.
-- `messageType` must be one of the three types above.
-- The sender must be a member; otherwise `403`.
-- A missing conversation returns `404`.
+After saving, the server pushes a `MESSAGE` over WebSocket to the members who
+can see it. See [WebSocket](../websocket.md).
 
-### Group epoch
+## `GET /api/messages/{conversationId}`
 
-- Group messages require a non-null `epoch`.
-- `0 <= epoch <= conversations.epoch` is accepted.
-- A missing, negative, or future epoch returns `409`.
-- Direct messages ignore `epoch` and store `null`.
+Read the history of one conversation, oldest first, in pages.
 
-### Sender-key rules
+| Query | Meaning |
+|---|---|
+| `since` | Return messages with an id above this. Default `0`. |
+| `limit` | Page size, `1` to `1000`. Default `100`. |
 
-- `SENDER_KEY` is allowed only in a group conversation.
-- `recipientId` is required.
-- `recipientId` must not equal the sender.
-- The recipient must be a current member; otherwise `403`.
-- `TEXT` or `FILE_KEY` with a non-null `recipientId` returns `400`.
-
-### Idempotency and dedup
-
-Duplicate identity is:
-
-```text
-(conversation_id, sender_id, COALESCE(recipient_id, 0), client_msg_id)
-```
-
-- Retrying the same package returns the original `messageId` with
-  `duplicate: true`.
-- A duplicate does not create a row, advance `last_msg_id`, or repush over
-  WebSocket.
-- The same `clientMsgId` addressed to a different recipient is a distinct
-  message.
-
-### Transaction behavior
-
-The conversation row is locked before membership, epoch, and recipient checks.
-The message insert and `conversations.last_msg_id` update commit together.
-Realtime push happens after commit and is best-effort.
-
-## Read conversation history
-
-`GET /api/messages/{conversationId}?since=&limit=`
-
-Requires membership.
-
-Query parameters:
-
-| Parameter | Default | Rules |
-|---|---|---|
-| `since` | `0` | Exclusive cursor, non-negative |
-| `limit` | `100` | 1-1000 |
-
-Response `200`: a message page.
+Answer `200`:
 
 ```json
 {
@@ -117,53 +109,38 @@ Response `200`: a message page.
   "data": {
     "messages": [
       {
-        "messageId": 88,
-        "sequence": 88,
+        "messageId": 345,
+        "sequence": 345,
         "conversationId": 12,
-        "senderId": 1,
+        "senderId": 7,
         "type": "TEXT",
         "recipientId": null,
         "epoch": 3,
-        "ciphertext": "<opaque>",
-        "iv": "<opaque>",
-        "clientMsgId": "0b9f3d9e-7c2a-4f4e-9b2a-1d6f7e8a9b0c",
-        "createdAt": "2026-11-02T03:52:13Z"
+        "ciphertext": "<opaque text>",
+        "iv": "<opaque text>",
+        "clientMsgId": "c-0001",
+        "createdAt": "2026-11-02T03:52:13.116Z"
       }
     ],
-    "nextCursor": 88,
+    "nextCursor": 345,
     "hasMore": false
   }
 }
 ```
 
-Behavior:
+Notes:
 
-- Messages are ordered by `messageId` ascending.
-- The effective cursor is `max(since, historyFloorMsgId)`.
-- The history floor prevents a new group member from reading pre-join messages,
-  even with `since=0`.
-- `nextCursor` is the last returned message ID, or the effective cursor when the
-  page is empty.
-- `hasMore` reports whether another page exists.
-- The read never advances server-side state.
-- `SENDER_KEY` rows are returned only when `recipient_id` equals the viewer.
-  A sender therefore does not see their own outbound sender-key packages in
-  history; recipients receive them through WebSocket or sync.
+- In history the type field is named `type`. (In the send request and in
+  WebSocket pushes it is `messageType`.)
+- `SENDER_KEY` messages show up only for their recipient. The sender cannot read
+  back the key packages they sent.
+- **History floor:** you never see messages with an id at or below the point
+  where you joined the group. A `since` below that point is raised to it.
+- Page through the history: send `nextCursor` as the next `since` while
+  `hasMore` is `true`.
 
-Errors: `400` invalid ID, `since`, or `limit`; `403` non-member; `404` missing
-conversation.
+Errors: `400` "since must be a non-negative integer", `400` "limit must be
+between 1 and 1000", `400` "Invalid conversation ID", `403` "Not a conversation
+member", `404` "Conversation not found".
 
-## HTTP versus WebSocket send
-
-Both paths use the same service and rules. Differences:
-
-| Aspect | HTTP | WebSocket |
-|---|---|---|
-| Success response | `201` with `SendMessageResponse` | `ACK` envelope with `sequence` |
-| Error response | Standard JSON envelope with status | `ERROR` envelope |
-| Push | Realtime push after commit | Realtime push after commit |
-
-## Related
-
-- [Sync](sync.md) for the global stream.
-- [WebSocket](../websocket.md) for push and ACK envelopes.
+To read all conversations at once, use [Sync](sync.md).

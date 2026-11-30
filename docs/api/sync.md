@@ -1,81 +1,70 @@
-# Sync API
+# Sync
 
-`GET /api/sync?since=&limit=`
+One stream of messages from **all** of the user's conversations. Use it after
+login, after a reconnect, or when the app starts. Bearer token needed.
 
-Requires a bearer token. Returns one ordered stream across every conversation
-the caller belongs to.
+## `GET /api/sync`
 
-## Query parameters
+| Query | Meaning |
+|---|---|
+| `since` | Return messages with an id above this. Default `0`. Must not be negative. |
+| `limit` | Page size, `1` to `1000`. Default `100`. |
 
-| Parameter | Default | Rules |
-|---|---|---|
-| `since` | `0` | Exclusive message ID cursor; must be non-negative |
-| `limit` | `100` | 1-1000 |
+```powershell
+curl.exe -H "Authorization: Bearer <token>" "http://localhost:8081/api/sync?since=0&limit=100"
+```
 
-The cursor is client-owned. The server never advances or stores it.
-
-## Response
-
-Same page shape as message history:
+Answer `200`: the same page shape as [message history](messages.md)
+(`messages`, `nextCursor`, `hasMore`). Messages are in order of `messageId`,
+oldest first, and each message has its `conversationId`.
 
 ```json
 {
   "success": true,
   "message": null,
-  "data": {
-    "messages": [
-      {
-        "messageId": 88,
-        "sequence": 88,
-        "conversationId": 12,
-        "senderId": 1,
-        "type": "TEXT",
-        "recipientId": null,
-        "epoch": 3,
-        "ciphertext": "<opaque>",
-        "iv": "<opaque>",
-        "clientMsgId": "<client id>",
-        "createdAt": "2026-11-02T03:52:13Z"
-      }
-    ],
-    "nextCursor": 88,
-    "hasMore": false
-  }
+  "data": {"messages": [], "nextCursor": 345, "hasMore": false}
 }
 ```
 
-## Stream rules
+## What you get
 
-- Includes messages from all direct and group conversations the caller belongs
-  to.
-- Ordered by global `message_id` ascending.
-- Applies each conversation's `history_floor_msg_id`; pre-join group history is
-  excluded.
-- Returns `SENDER_KEY` rows only when `recipient_id` is the caller. A member
-  never receives another member's key package.
-- Excludes no other message type.
-- `since` is exclusive: a message with `messageId == since` is not returned.
-- `nextCursor` is the last returned message ID, or the input cursor on an empty
-  page.
-- `hasMore` is true when at least one more row exists above the page.
-- Repeating the same request returns the same page; no server state changes.
+A message is returned only if **all** of these are true:
 
-## Paging example
+1. You are a member of its conversation **now**.
+2. Its id is above your `since`.
+3. Its id is above your history floor for that conversation (you joined before
+   it was sent).
+4. It is a normal message, or a `SENDER_KEY` addressed to you.
 
-First call `since=0&limit=2` returns messages `1` and `2`, `hasMore=true`,
-`nextCursor=2`. The next call uses `since=2&limit=2` and returns messages above
-`2`. When the page is empty, `nextCursor` stays at the input cursor.
+So, after you are kicked or you leave, you no longer get anything from that
+conversation, not even older messages.
 
-## Errors
+## Client-owned cursor
 
-| Status | Condition |
-|---|---|
-| `400` | Negative `since` or `limit` outside 1-1000 |
-| `401` | Missing or invalid bearer token |
-| `405` | Non-GET method |
+The server does not remember where you stopped. Do this:
 
-## Why a global stream
+1. Start with `since = 0` (or the last `nextCursor` you saved on the device).
+2. Call `/api/sync?since=<cursor>`.
+3. Handle the messages. Save `nextCursor` as your new cursor.
+4. If `hasMore` is `true`, go to step 2. Otherwise you are up to date.
 
-A client can recover offline state with one cursor instead of one cursor per
-conversation. Per-conversation history remains available through
-[`GET /api/messages/{conversationId}`](messages.md).
+`nextCursor` is the id of the last message in the page, or your own `since`
+when the page is empty. Because ids only go up, saving the cursor and calling
+again never skips a message.
+
+## Sync and WebSocket together
+
+1. Sync until `hasMore` is `false`.
+2. Connect the WebSocket ([guide](../websocket.md)).
+3. While connected, keep the highest `messageId` you got from pushes as the
+   cursor.
+4. After any disconnect, sync again from that cursor.
+
+If a push arrives that you already got through sync, use `messageId` to ignore
+the copy.
+
+Errors: `400` "since must be a non-negative integer", `400` "limit must be
+between 1 and 1000". Other methods return `405` with `Allow: GET`.
+
+Sync returns messages only. Use `GET /api/conversations` to learn about new
+conversations, member changes, and epochs.

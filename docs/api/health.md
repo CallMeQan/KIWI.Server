@@ -1,26 +1,20 @@
-# Health API
+# Health
 
-`GET /api/health`
+## `GET /api/health`
 
-Public. No authentication.
+Tells you the server is running. No login needed. It does not check the
+database.
 
-Response `200`:
-
-```json
-{
-  "success": true,
-  "message": null,
-  "data": {
-    "status": "ok"
-  }
-}
+```powershell
+curl.exe -i http://localhost:8081/api/health
 ```
 
-This is a liveness check. It does not query PostgreSQL, so it stays available
-while the database is down. The Docker image uses this route as its
-`HEALTHCHECK`.
+Answer `200`:
 
-Errors: `405` for non-GET methods.
+```json
+{"success": true, "message": null, "data": {"status": "ok"}}
+```
 
-## Related
+Other methods return `405` with `Allow: GET`.
 
+The Docker image uses this route as its health check.

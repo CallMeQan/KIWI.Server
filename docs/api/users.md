@@ -1,43 +1,32 @@
-# Users API
+# Users
 
-Routes: `/api/users/*`. All require a bearer token.
+## `GET /api/users/search?username=<name>`
 
-## Search user by exact username
+Find one user by **exact** username. Bearer token needed.
 
-`GET /api/users/search?username=<exact username>`
+Use it to get a `userId` before you create a direct conversation or add a group
+member.
 
-Response `200`:
-
-```json
-{"userId": 7, "username": "bob"}
+```powershell
+curl.exe -H "Authorization: Bearer <token>" "http://localhost:8081/api/users/search?username=alice"
 ```
 
 Rules:
 
-- Exact, case-sensitive match. Trim surrounding whitespace from the query.
-- Soft-deleted accounts are treated as not found.
-- Only `userId` and `username` are returned. No display name, avatar, email, or
-  profile data.
-- No partial search, prefix search, or multi-result list.
-- The caller may match their own username.
-- Missing, blank, or longer-than-100-character queries return `400`.
-- An unknown username returns `404 User not found`.
-- A missing or invalid token returns `401`.
+- The name is trimmed. It is matched exactly and is case-sensitive.
+- There is no partial match and no list. You get one user or `404`.
+- `username` is required and at most 100 characters (`400` otherwise).
+- You can find yourself.
+- Deleted users are never found.
 
-Any authenticated user can learn whether an exact username exists. That is the
-feature; there is no unauthenticated search.
+Answer `200`:
 
-## Errors
+```json
+{"success": true, "message": null, "data": {"userId": 7, "username": "alice"}}
+```
 
-| Status | Condition |
-|---|---|
-| `400` | Missing, blank, or oversized `username` query |
-| `401` | Missing or invalid bearer token |
-| `404` | No active user has that exact username |
-| `405` | Wrong method |
+Only `userId` and `username` are returned.
 
-## Related
+Errors: `400` "username is required", `404` "User not found".
 
-- [Auth](auth.md) for registration and login.
-- [Conversations](conversations.md) for opening a direct chat with the returned
-  user ID.
+Other methods return `405` with `Allow: GET`.
