@@ -28,8 +28,10 @@ Base64 decoding. `MessageDigest` (SHA-256) is allowed only in `TokenHasher` and
 ## Passwords
 
 - Stored as BCrypt hashes, cost 12.
-- Length: 8 to 72 bytes in UTF-8. BCrypt only reads the first 72 bytes, so
-  longer passwords are rejected instead of being silently cut.
+- Length: 8 to 72 characters (an emoji counts as one). BCrypt only reads the
+  first 72 bytes, so a password longer than 72 bytes is first shortened with
+  SHA-256 and then hashed. Every character still counts. Passwords of 72 bytes
+  or less are hashed directly.
 - Login gives the same answer ("Invalid username or password") for an unknown
   user, a wrong password, or a too-long password. For an unknown user the
   server still does one BCrypt check on a dummy hash, so response time does not
