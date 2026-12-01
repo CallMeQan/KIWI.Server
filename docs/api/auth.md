@@ -31,7 +31,7 @@ Request:
 | Field | Rules |
 |---|---|
 | `username` | Spaces at both ends are removed. 3 to 100 characters. No control characters. Case-sensitive (`Alice` and `alice` are different). |
-| `password` | 8 to 72 bytes in UTF-8. |
+| `password` | 8 to 72 characters (an emoji counts as one). |
 | `encryptionPublicKey` | Not blank, at most 16,384 characters. |
 | `identitySigningPublicKey` | Not blank, at most 16,384 characters. |
 
@@ -69,7 +69,7 @@ Request:
 Answer `200`: same shape as register.
 
 Errors: `401` "Invalid username or password". This one message is used for an
-unknown user, a wrong password, a deleted user, and a password over 72 bytes.
+unknown user, a wrong password, a deleted user, and a password over 72 characters.
 
 Side effect: any older active session of this user is revoked and its
 WebSocket is closed.

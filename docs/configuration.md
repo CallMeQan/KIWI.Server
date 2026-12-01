@@ -90,7 +90,7 @@ These limits are written in the code. To change one, change the code.
 | `encryptedMeta` length | 1,000,000 characters | `ConversationServiceImpl` |
 | Public key length | 16,384 characters each | `KeyValidator` |
 | Username | 3 to 100 characters | `AuthValidator` |
-| Password | 8 to 72 bytes (UTF-8) | `AuthValidator` |
+| Password | 8 to 72 characters | `AuthValidator` |
 | BCrypt cost | 12 | `BCryptPasswordHasher` |
 | Page size | default 100, max 1000 | `MessageServlet`, `SyncServlet` |
 | JWT issuer | `kiwi-server` | `Main` |

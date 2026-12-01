@@ -112,7 +112,7 @@ public final class AuthServiceImpl implements AuthService {
 
     @Override
     public LoginResult login(String username, String password) {
-        if (password == null || AuthValidator.exceedsBcryptLimit(password)) {
+        if (password == null || AuthValidator.exceedsPasswordLimit(password)) {
             throw invalidCredentials();
         }
 
@@ -222,7 +222,7 @@ public final class AuthServiceImpl implements AuthService {
     }
 
     private void verifyDummyPassword(String password) {
-        if (!AuthValidator.exceedsBcryptLimit(password)) {
+        if (!AuthValidator.exceedsPasswordLimit(password)) {
             passwordHasher.verify(password, dummyHash);
         }
     }
