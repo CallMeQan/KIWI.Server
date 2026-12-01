@@ -40,7 +40,8 @@ Rules:
 
 - Username is trimmed, then must be 3-100 Unicode code points and contain no
   ISO control characters.
-- Password must be 8-72 UTF-8 bytes. BCrypt cost is 12.
+- Password must be 8-72 characters. BCrypt cost is 12; a password longer than 72 bytes is
+  shortened with SHA-256 before BCrypt, so every character counts.
 - Both public keys must be non-blank and at most 16,384 characters.
 - Duplicate username returns `409`.
 - Key values are stored verbatim and are never verified.

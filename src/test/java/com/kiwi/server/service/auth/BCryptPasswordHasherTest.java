@@ -32,9 +32,30 @@ class BCryptPasswordHasherTest {
     }
 
     @Test
-    void rejectsPasswordLongerThanBcryptLimit() {
-        String tooLong = "a".repeat(73);
+    void everyCharacterOfALongPasswordCounts() {
+        // 72 accented letters are 144 bytes; BCrypt alone would ignore the second half
+        String password = "é".repeat(72);
+        String hash = hasher.hash(password);
 
-        assertThrows(IllegalArgumentException.class, () -> hasher.hash(tooLong));
+        assertTrue(hasher.verify(password, hash));
+        assertFalse(hasher.verify("é".repeat(71) + "a", hash));
+        assertFalse(hasher.verify("é".repeat(36), hash));
+    }
+
+    @Test
+    void passwordsOfAccountsCreatedEarlierStillWork() {
+        String oldHash = org.mindrot.jbcrypt.BCrypt.hashpw("old password é",
+                org.mindrot.jbcrypt.BCrypt.gensalt(4));
+
+        assertTrue(hasher.verify("old password é", oldHash));
+    }
+
+    @Test
+    void theShortenedFormIsNotAcceptedAsThePassword() {
+        String password = "é".repeat(50);
+        String hash = hasher.hash(password);
+        String shortened = "sha256:" + com.kiwi.server.service.delivery.TokenHasher.hash(password);
+
+        assertFalse(hasher.verify(shortened, hash));
     }
 }

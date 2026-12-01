@@ -26,7 +26,7 @@ and routes messages. Private keys and plaintext never reach the server.
 
 | Use | Implementation |
 |---|---|
-| Password hashing | BCrypt, cost 12, 72-byte cap |
+| Password hashing | BCrypt, cost 12; passwords over 72 bytes are pre-hashed with SHA-256 |
 | Access token | HS256 JWT via jjwt |
 | Delivery token hashing | SHA-256, lowercase hex |
 | Invite code hashing | SHA-256, lowercase hex |

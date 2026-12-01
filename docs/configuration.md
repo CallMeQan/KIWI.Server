@@ -44,7 +44,7 @@ These are code constants, not environment variables.
 | Encrypted group metadata | 1,000,000 characters |
 | Public key field | 16,384 characters |
 | Username | 3-100 Unicode code points |
-| Password | 8-72 UTF-8 bytes |
+| Password | 8-72 characters |
 | File upload | 26,214,400 bytes (25 MiB) |
 | Delivery-token lifetime | 10 minutes |
 | Page size | default 100, maximum 1000 |
