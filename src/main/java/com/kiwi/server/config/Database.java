@@ -30,16 +30,12 @@ public final class Database {
 
     public <T> T withConnection(SqlWork<T> work) {
         Connection bound = transactionConnection.get();
-        if (bound != null) {
-            try {
+        try {
+            if (bound != null){
                 return work.run(bound);
-            } catch (SQLException e) {
-                throw new DataAccessException("Database operation failed", e);
             }
-        }
-
-        try (Connection connection = open()) {
-            return work.run(connection);
+            Connection conn = open();
+            return work.run(conn);
         } catch (SQLException e) {
             throw new DataAccessException("Database operation failed", e);
         }
@@ -50,23 +46,26 @@ public final class Database {
             return withConnection(work);
         }
 
-        try (Connection connection = open()) {
-            boolean previousAutoCommit = connection.getAutoCommit();
-            connection.setAutoCommit(false);
-            transactionConnection.set(connection);
+        try {
+            Connection conn = open();
+
+            // Warning possible bug... >w<
+            // JDBC told that changing this mode during a transaction will commit it.
+            // So I decide to remove the restoreAutoCommit method.
+            conn.setAutoCommit(false);
+            transactionConnection.set(conn);
             try {
-                T result = work.run(connection);
-                connection.commit();
+                T result = work.run(conn);
+                conn.commit();
                 return result;
             } catch (SQLException e) {
-                rollback(connection, e);
+                rollback(conn, e);
                 throw new DataAccessException("Transaction failed", e);
             } catch (RuntimeException e) {
-                rollback(connection, e);
+                rollback(conn, e);
                 throw e;
             } finally {
                 transactionConnection.remove();
-                restoreAutoCommit(connection, previousAutoCommit);
             }
         } catch (SQLException e) {
             throw new DataAccessException("Could not open a database transaction", e);
@@ -82,14 +81,6 @@ public final class Database {
             connection.rollback();
         } catch (SQLException rollbackFailure) {
             cause.addSuppressed(rollbackFailure);
-        }
-    }
-
-    private static void restoreAutoCommit(Connection connection, boolean autoCommit) {
-        try {
-            connection.setAutoCommit(autoCommit);
-        } catch (SQLException e) {
-            logger.warn("Could not restore auto-commit state: {}", e.getMessage());
         }
     }
 
